@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const BACKEND_BASE = "http://43.160.243.217";
+const BACKEND_BASE = process.env.BACKEND_API_BASE || process.env.NEXT_PUBLIC_API_BASE || "http://43.160.243.217";
 
 // In-memory cookie store for server-to-server Sanctum session persistence
 // This acts as a reliable fallback when browsers restrict cross-domain cookies
