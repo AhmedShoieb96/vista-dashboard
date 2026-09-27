@@ -1,0 +1,1865 @@
+{
+  "info": {
+    "name": "Vista Hub API",
+    "description": "Staging-safe manual testing collection for the Vista Hub Laravel API. Import the companion staging environment before running requests. OTP uses Tencent Global SMS on staging; enter the received code only for the temporary Verify OTP request and never place it in this file or a report. Mobile APIs use Sanctum Bearer tokens captured at runtime. Admin APIs use the Laravel session cookie and X-XSRF-TOKEN; they require a separately provisioned staging admin account. The database is fresh and contains no demo data. Feature quotas default to unlimited. Provider-dependent Google and Apple sign-in, Tencent Chat, Hunyuan translation, and Apple Maps remain disabled or unavailable until configured. Feature-quota endpoints are deployed and available.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.request.headers.upsert({ key: 'Accept', value: 'application/json' });"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "",
+      "description": "Staging origin. Set by the imported staging environment."
+    },
+    {
+      "key": "api_base",
+      "value": "",
+      "description": "Mobile API base URL."
+    },
+    {
+      "key": "admin_api_base",
+      "value": "",
+      "description": "Admin API base URL."
+    },
+    {
+      "key": "mobile_token",
+      "value": "",
+      "description": "Runtime Sanctum token captured after OTP or social authentication; never commit a value."
+    },
+    {
+      "key": "guest_token",
+      "value": "",
+      "description": "Runtime guest session token, if the client flow needs it; never commit a value."
+    },
+    {
+      "key": "challenge_id",
+      "value": "",
+      "description": "Runtime OTP challenge ULID captured from Request OTP."
+    },
+    {
+      "key": "otp_code",
+      "value": "",
+      "description": "Runtime four-digit OTP received through Tencent Global SMS for the temporary Verify OTP request; never commit or print it."
+    },
+    {
+      "key": "guest_session_id",
+      "value": "",
+      "description": "Runtime guest session public identifier captured from Create Guest Session."
+    },
+    {
+      "key": "user_public_id",
+      "value": "",
+      "description": "Runtime user public ULID captured from authenticated responses."
+    },
+    {
+      "key": "invitee_user_public_id",
+      "value": "",
+      "description": "Runtime invitee user public ULID for invitation flows."
+    },
+    {
+      "key": "trip_id",
+      "value": "",
+      "description": "Runtime trip public ULID captured from a list or create response."
+    },
+    {
+      "key": "group_id",
+      "value": "",
+      "description": "Runtime travel-group public ULID captured from a list or create response."
+    },
+    {
+      "key": "invitation_id",
+      "value": "",
+      "description": "Runtime invitation public ULID captured from an invitation response."
+    },
+    {
+      "key": "guide_id",
+      "value": "",
+      "description": "Runtime tour-guide public ULID captured from a guide response."
+    },
+    {
+      "key": "schedule_id",
+      "value": "",
+      "description": "Runtime schedule-item public ULID captured from a schedule response."
+    },
+    {
+      "key": "member_public_id",
+      "value": "",
+      "description": "Runtime group-member public ULID captured from a members response."
+    },
+    {
+      "key": "group_join_code",
+      "value": "",
+      "description": "Runtime join code captured from an owner/admin credential response."
+    },
+    {
+      "key": "group_join_token",
+      "value": "",
+      "description": "Runtime join token captured from an owner/admin credential response."
+    },
+    {
+      "key": "location_query",
+      "value": "Cairo",
+      "description": "Safe location smoke-test query."
+    },
+    {
+      "key": "latitude",
+      "value": "30.1219",
+      "description": "Safe latitude smoke-test coordinate."
+    },
+    {
+      "key": "longitude",
+      "value": "31.4056",
+      "description": "Safe longitude smoke-test coordinate."
+    },
+    {
+      "key": "admin_csrf_token",
+      "value": "",
+      "description": "Runtime URL-decoded XSRF-TOKEN cookie for admin mutations."
+    },
+    {
+      "key": "admin_email",
+      "value": "",
+      "description": "Required staging admin account email; provision outside this repository."
+    },
+    {
+      "key": "admin_password",
+      "value": "",
+      "description": "Required staging admin account password; leave empty until provisioned outside this repository."
+    },
+    {
+      "key": "google_id_token",
+      "value": "",
+      "description": "Runtime Google ID token from a configured mobile client; leave empty in staging."
+    },
+    {
+      "key": "apple_identity_token",
+      "value": "",
+      "description": "Runtime Apple identity token from a configured mobile client; leave empty in staging."
+    },
+    {
+      "key": "apple_authorization_code",
+      "value": "",
+      "description": "Runtime Apple authorization code; leave empty in staging."
+    },
+    {
+      "key": "tencent_chat_sdk_app_id",
+      "value": "",
+      "description": "Optional provider fixture identifier; leave empty until Tencent Chat is configured."
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Health / Setup",
+      "description": "Run these public checks first. No authentication or database seed data is required.",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/up",
+            "description": "Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('health endpoint is up', () => pm.expect(pm.response.code).to.eql(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Public Welcome",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/",
+            "description": "Public web entry point. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('public endpoint is reachable', () => pm.expect(pm.response.code).to.eql(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Guest",
+      "item": [
+        {
+          "name": "Create Guest Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"platform\": \"android\",\n  \"app_version\": \"1.0.0\",\n  \"device_identifier\": \"postman-device\"\n}"
+            },
+            "url": "{{api_base}}/guest-sessions",
+            "description": "Creates a guest session. platform must be android or ios; app_version and device_identifier are optional."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('guest session created', () => pm.expect(pm.response.code).to.eql(201));",
+                  "pm.test('guest session has public ID', () => pm.expect(body?.data?.session_id).to.be.a('string'));",
+                  "if (body?.data?.session_id) pm.environment.set('guest_session_id', body.data.session_id);",
+                  "if (body?.data?.token) pm.environment.set('guest_token', body.data.token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Mobile OTP Authentication",
+      "item": [
+        {
+          "name": "Request OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+201001234567\"\n}"
+            },
+            "url": "{{api_base}}/auth/otp/request",
+            "description": "Use an E.164 phone number. Staging sends the four-digit code through Tencent Global SMS; local development may use OTP_DRIVER=log. There is no registration endpoint; unknown phones are created during verification."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('OTP challenge created', () => pm.expect(pm.response.code).to.eql(201));",
+                  "pm.test('OTP code is not returned', () => pm.expect(body).to.not.have.property('code'));",
+                  "pm.test('challenge ID captured', () => pm.expect(body?.data?.challenge_id).to.be.a('string'));",
+                  "if (body?.data?.challenge_id) pm.environment.set('challenge_id', body.data.challenge_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_id\": \"{{challenge_id}}\",\n  \"code\": \"{{otp_code}}\",\n  \"device_identifier\": \"postman-device\",\n  \"platform\": \"android\",\n  \"app_version\": \"1.0.0\"\n}"
+            },
+            "url": "{{api_base}}/auth/otp/verify"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('OTP verified', () => pm.expect(pm.response.code).to.eql(200));",
+                  "pm.test('mobile token returned', () => pm.expect(body?.data?.token).to.be.a('string'));",
+                  "if (body?.data?.token) pm.environment.set('mobile_token', body.data.token);",
+                  "if (body?.data?.user?.public_id) pm.environment.set('user_public_id', body.data.user.public_id);",
+                  "if (body?.data?.user) pm.expect(body.data.user).to.not.have.property('id');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Social Authentication",
+      "item": [
+        {
+          "name": "Google Sign-In",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_token\": \"{{google_id_token}}\",\n  \"device_identifier\": \"google-device\",\n  \"platform\": \"android\",\n  \"app_version\": \"1.0.0\"\n}"
+            },
+            "url": "{{api_base}}/auth/social/google",
+            "description": "A random placeholder token will fail. Supply a real Google ID token issued for a configured Android or iOS client."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('provider response is handled', () => pm.expect(pm.response.code).to.be.oneOf([200, 422, 503]));",
+                  "if (body?.data?.token) pm.environment.set('mobile_token', body.data.token);",
+                  "if (body?.data?.user?.public_id) pm.environment.set('user_public_id', body.data.user.public_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Apple Sign-In",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identity_token\": \"{{apple_identity_token}}\",\n  \"authorization_code\": \"{{apple_authorization_code}}\",\n  \"given_name\": null,\n  \"family_name\": null,\n  \"device_identifier\": \"apple-device\",\n  \"platform\": \"ios\",\n  \"app_version\": \"1.0.0\"\n}"
+            },
+            "url": "{{api_base}}/auth/social/apple",
+            "description": "Use valid identity_token and authorization_code values issued by the configured Apple client. Random placeholders will not verify."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('provider response is handled', () => pm.expect(pm.response.code).to.be.oneOf([200, 422, 503]));",
+                  "if (body?.data?.token) pm.environment.set('mobile_token', body.data.token);",
+                  "if (body?.data?.user?.public_id) pm.environment.set('user_public_id', body.data.user.public_id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Mobile Account",
+      "item": [
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/auth/me",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "type": "text/javascript",
+                  "exec": [
+                    "pm.test('mobile auth boundary', () => pm.expect(pm.response.code).to.be.oneOf([200, 401, 403]));",
+                    "if (pm.response.code === 200) pm.expect(pm.response.json()?.data).to.not.have.property('id');"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman User\",\n  \"email\": \"postman-user@example.test\",\n  \"preferred_locale\": \"en\"\n}"
+            },
+            "url": "{{api_base}}/profile",
+            "description": "Allowed fields are name, email, and preferred_locale."
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/auth/logout"
+          }
+        },
+        {
+          "name": "Logout All",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/auth/logout-all"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - React Admin Authentication",
+      "item": [
+        {
+          "name": "Get CSRF Cookie",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/sanctum/csrf-cookie",
+            "description": "Run first. Postman stores the session and XSRF-TOKEN cookies in its cookie jar."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF cookie request completed', () => pm.expect(pm.response.code).to.be.oneOf([200, 204]));",
+                  "const token = pm.cookies.get('XSRF-TOKEN');",
+                  "if (token) pm.environment.set('admin_csrf_token', decodeURIComponent(token));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}"
+            },
+            "url": "{{admin_api_base}}/auth/login",
+            "description": "Cookie/session authentication. Run Get CSRF Cookie first. Requires a provisioned staging admin account; do not put credentials in this collection."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('admin login response', () => pm.expect(pm.response.code).to.be.oneOf([200, 401, 422]));",
+                  "if (body?.data) pm.expect(body.data).to.not.have.property('id');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin Me",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/auth/me",
+            "description": "Uses the Admin session cookie from Admin Login."
+          }
+        },
+        {
+          "name": "Admin Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/auth/logout",
+            "description": "Uses the Admin session cookie and XSRF header."
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Admin Trips",
+      "item": [
+        {
+          "name": "List Trips",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/trips",
+            "description": "Supports page, per_page (capped at 100), search, status, date_from, and date_to."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const first = pm.response.json()?.data?.[0];",
+                  "if (first?.public_id) pm.environment.set('trip_id', first.public_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Trip",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman China Tour\",\n  \"description\": \"Manual API test trip\",\n  \"country\": \"China\",\n  \"start_date\": \"2026-11-01\",\n  \"end_date\": \"2026-11-05\",\n  \"status\": \"upcoming\",\n  \"timezone\": \"Asia/Shanghai\",\n  \"primary_tour_guide_id\": \"{{guide_id}}\",\n  \"cities\": [{\"name\": \"Shanghai\"}, {\"name\": \"Guangzhou\"}]\n}"
+            },
+            "url": "{{admin_api_base}}/trips",
+            "description": "cities are ordered objects. primary_tour_guide_id is a guide public ULID. Optional cover_image uploads require multipart/form-data and storage:link; this JSON example omits the file."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.public_id;",
+                  "pm.test('trip created', () => pm.expect(pm.response.code).to.eql(201));",
+                  "if (id) pm.environment.set('trip_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show Trip",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/trips/{{trip_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.public_id;",
+                  "if (id) pm.environment.set('trip_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Trip",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated Postman China Tour\",\n  \"description\": \"Updated description\",\n  \"cities\": [{\"name\": \"Shanghai\"}, {\"name\": \"Guangzhou\"}, {\"name\": \"Shenzhen\"}]\n}"
+            },
+            "url": "{{admin_api_base}}/trips/{{trip_id}}"
+          }
+        },
+        {
+          "name": "Update Trip Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"upcoming\"\n}"
+            },
+            "url": "{{admin_api_base}}/trips/{{trip_id}}/status"
+          }
+        },
+        {
+          "name": "Delete Trip",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/trips/{{trip_id}}",
+            "description": "Destructive example; use only with a disposable local trip."
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Admin Groups",
+      "item": [
+        {
+          "name": "List Groups for Trip",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/trips/{{trip_id}}/groups"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const first = pm.response.json()?.data?.[0];",
+                  "if (first?.public_id) pm.environment.set('group_id', first.public_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Admin-Owned Group",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Admin Group\",\n  \"description\": \"Admin-owned manual test group\",\n  \"max_members\": 20\n}"
+            },
+            "url": "{{admin_api_base}}/trips/{{trip_id}}/groups",
+            "description": "Admin-owned groups are valid and do not create a mobile membership for the Admin."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.public_id;",
+                  "pm.test('group created', () => pm.expect(pm.response.code).to.eql(201));",
+                  "if (id) pm.environment.set('group_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show Group",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/groups/{{group_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json()?.data;",
+                  "if (data?.public_id) pm.environment.set('group_id', data.public_id);",
+                  "if (data?.owner_public_id) pm.environment.set('guide_id', data.owner_public_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Group",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Postman Group\",\n  \"description\": \"Updated group description\",\n  \"max_members\": 20\n}"
+            },
+            "url": "{{admin_api_base}}/groups/{{group_id}}"
+          }
+        },
+        {
+          "name": "Delete Group",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/groups/{{group_id}}",
+            "description": "Destructive example; use only with a disposable local group."
+          }
+        },
+        {
+          "name": "List Group Members",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/groups/{{group_id}}/members"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const first = pm.response.json()?.data?.[0];",
+                  "if (first?.user_public_id) { pm.environment.set('member_public_id', first.user_public_id); pm.environment.set('invitee_user_public_id', first.user_public_id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove Group Member",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/groups/{{group_id}}/members/{{member_public_id}}",
+            "description": "Removes an active member. The current owner must be transferred before removal."
+          }
+        },
+        {
+          "name": "Create Direct Invitation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_public_id\": \"{{invitee_user_public_id}}\"\n}"
+            },
+            "url": "{{admin_api_base}}/groups/{{group_id}}/invitations"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.public_id;",
+                  "if (id) pm.environment.set('invitation_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Transfer Group Ownership (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"new_owner_public_id\": \"{{guide_id}}\"\n}"
+            },
+            "url": "{{admin_api_base}}/groups/{{group_id}}/transfer-ownership",
+            "description": "Target must be an active approved Tour Guide."
+          }
+        },
+        {
+          "name": "Get Join Credentials (Admin)",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/groups/{{group_id}}/join-credentials",
+            "description": "Authorized Admin response contains join_code, invite_url, and qr_payload. It does not expose hashes or encrypted database fields."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json()?.data;",
+                  "if (data?.join_code) pm.environment.set('group_join_code', data.join_code);",
+                  "if (data?.qr_payload) { const token = data.qr_payload.split('/').pop(); if (token) pm.environment.set('group_join_token', token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rotate Join Credentials (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/groups/{{group_id}}/join-credentials/rotate",
+            "description": "Rotates credentials and invalidates the previous code/token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json()?.data;",
+                  "if (data?.join_code) pm.environment.set('group_join_code', data.join_code);",
+                  "if (data?.qr_payload) { const token = data.qr_payload.split('/').pop(); if (token) pm.environment.set('group_join_token', token); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 - Admin Group Schedule",
+      "item": [
+        {
+          "name": "List Schedule",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/groups/{{group_id}}/schedule"
+          }
+        },
+        {
+          "name": "Create Schedule Item",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Breakfast\",\n  \"description\": \"Morning meal\",\n  \"starts_at\": \"2026-11-01T08:00:00+08:00\",\n  \"ends_at\": \"2026-11-01T09:00:00+08:00\",\n  \"location_name\": \"Hotel\",\n  \"sort_order\": 0\n}"
+            },
+            "url": "{{admin_api_base}}/groups/{{group_id}}/schedule",
+            "description": "Use valid ISO-8601 timestamps within the Trip timeframe. Optional fields are description, ends_at, location_name, latitude, longitude, and sort_order."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.public_id;",
+                  "if (id) pm.environment.set('schedule_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Schedule Item",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated Breakfast\",\n  \"sort_order\": 1\n}"
+            },
+            "url": "{{admin_api_base}}/groups/{{group_id}}/schedule/{{schedule_id}}"
+          }
+        },
+        {
+          "name": "Delete Schedule Item",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/groups/{{group_id}}/schedule/{{schedule_id}}",
+            "description": "Destructive example for a disposable schedule item."
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 - Mobile Trips",
+      "item": [
+        {
+          "name": "Current Trip",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/trips/current",
+            "description": "Participation is derived from active group membership; there is no independent trip_members record."
+          }
+        },
+        {
+          "name": "Upcoming Trips",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/trips/upcoming",
+            "description": "Multiple upcoming trips are allowed."
+          }
+        },
+        {
+          "name": "Trip History",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/trips/history",
+            "description": "Completed/cancelled participation history."
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 - Mobile Groups",
+      "item": [
+        {
+          "name": "List My Groups",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/groups"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const first = pm.response.json()?.data?.[0];",
+                  "if (first?.public_id) pm.environment.set('group_id', first.public_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show Group",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/groups/{{group_id}}"
+          }
+        },
+        {
+          "name": "Create Guide-Owned Group",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trip_id\": \"{{trip_id}}\",\n  \"name\": \"Postman Guide Group\",\n  \"description\": \"Approved guide manual test group\",\n  \"max_members\": null\n}"
+            },
+            "url": "{{api_base}}/groups",
+            "description": "Only an active approved Tour Guide may create a mobile group; the creator becomes the owner."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.public_id;",
+                  "if (id) pm.environment.set('group_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Own Group",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Guide Group\",\n  \"description\": \"Updated description\"\n}"
+            },
+            "url": "{{api_base}}/groups/{{group_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 - Group Joining",
+      "item": [
+        {
+          "name": "Join by Group Code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{group_join_code}}\"\n}"
+            },
+            "url": "{{api_base}}/groups/join/code",
+            "description": "Code joins immediately. A second group in the same trip or a second active trip returns a conflict."
+          }
+        },
+        {
+          "name": "Join by QR Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{group_join_token}}\",\n  \"method\": \"qr\"\n}"
+            },
+            "url": "{{api_base}}/groups/join/token",
+            "description": "Use the token from the authorized QR payload. QR joins do not require approval."
+          }
+        },
+        {
+          "name": "Join by Invite Link Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{group_join_token}}\",\n  \"method\": \"link\"\n}"
+            },
+            "url": "{{api_base}}/groups/join/token",
+            "description": "The link method uses the same token endpoint and is accepted by current validation."
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 - Group Invitations",
+      "item": [
+        {
+          "name": "Invite User (Guide Owner)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_public_id\": \"{{invitee_user_public_id}}\"\n}"
+            },
+            "url": "{{api_base}}/groups/{{group_id}}/invitations",
+            "description": "Only the current approved Guide owner may invite from mobile. Direct invitations require accept or reject."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.public_id;",
+                  "if (id) pm.environment.set('invitation_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List My Invitations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/group-invitations"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.[0]?.public_id;",
+                  "if (id) pm.environment.set('invitation_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Accept Invitation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/group-invitations/{{invitation_id}}/accept",
+            "description": "Acceptance repeats expiry, capacity, one-group-per-trip, one-active-trip, and active-user checks transactionally."
+          }
+        },
+        {
+          "name": "Reject Invitation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/group-invitations/{{invitation_id}}/reject",
+            "description": "Rejected invitations cannot be reused and do not create membership."
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 - Group Membership",
+      "item": [
+        {
+          "name": "List Group Members",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/groups/{{group_id}}/members"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const first = pm.response.json()?.data?.[0];",
+                  "if (first?.user_public_id) pm.environment.set('member_public_id', first.user_public_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Leave Group",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/groups/{{group_id}}/leave",
+            "description": "Ordinary members may leave. The current Guide owner must transfer ownership first; there is no ban behavior."
+          }
+        },
+        {
+          "name": "Remove Member (Guide Owner)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/groups/{{group_id}}/members/{{member_public_id}}",
+            "description": "Only an authorized owner may remove another active member. The current owner cannot be removed before transfer."
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 - Group Ownership & Credentials",
+      "item": [
+        {
+          "name": "Transfer Ownership (Mobile)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"new_owner_public_id\": \"{{guide_id}}\"\n}"
+            },
+            "url": "{{api_base}}/groups/{{group_id}}/transfer-ownership",
+            "description": "The target must be an active approved Tour Guide. A regular user or unapproved guide is rejected; the previous Guide owner becomes a member."
+          }
+        },
+        {
+          "name": "Get Join Credentials (Mobile Owner)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/groups/{{group_id}}/join-credentials",
+            "description": "Only the current approved Guide owner may retrieve credentials. Ordinary members receive 403. The safe response contains join_code, invite_url, and qr_payload, not hashes or encrypted fields."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json()?.data;",
+                  "if (data?.join_code) pm.environment.set('group_join_code', data.join_code);",
+                  "if (data?.qr_payload) { const token = data.qr_payload.split('/').pop(); if (token) pm.environment.set('group_join_token', token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rotate Join Credentials (Mobile Owner)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/groups/{{group_id}}/join-credentials/rotate",
+            "description": "Only the current approved Guide owner may rotate credentials. Rotation invalidates the previous code/token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json()?.data;",
+                  "if (data?.join_code) pm.environment.set('group_join_code', data.join_code);",
+                  "if (data?.qr_payload) { const token = data.qr_payload.split('/').pop(); if (token) pm.environment.set('group_join_token', token); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "15 - Mobile Group Schedule",
+      "item": [
+        {
+          "name": "View Group Schedule",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/groups/{{group_id}}/schedule",
+            "description": "Schedules belong to groups, not trips. Only active group members can read them; different groups in one trip may have different schedules."
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 - Admin Users",
+      "item": [
+        {
+          "name": "List Users",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/users?search=&role=&status=&profile_completed=&per_page=15",
+            "description": "Requires the users.view Admin permission. Supports search, role, status, profile_completed, and pagination."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.[0]?.public_id;",
+                  "if (id) pm.environment.set('user_public_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show User",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/users/{{user_public_id}}",
+            "description": "Uses the user's public ULID; numeric IDs are not exposed."
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 - Admin Tour Guides",
+      "item": [
+        {
+          "name": "List Tour Guides",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/tour-guides?status=pending&available=&per_page=15",
+            "description": "Requires the tour-guides.view Admin permission."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.[0]?.public_id;",
+                  "if (id) pm.environment.set('guide_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show Tour Guide",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/tour-guides/{{guide_id}}"
+          }
+        },
+        {
+          "name": "Review Tour Guide",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"approved\"\n}"
+            },
+            "url": "{{admin_api_base}}/tour-guides/{{guide_id}}/status",
+            "description": "Valid transitions preserve existing Group ownership invariants."
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 - Mobile Tour Guides",
+      "item": [
+        {
+          "name": "Discover Approved Guides",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/tour-guides?search=&available=&per_page=15"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.[0]?.public_id;",
+                  "if (id) pm.environment.set('guide_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show Approved Guide",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/tour-guides/{{guide_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "19 - Tencent Chat",
+      "item": [
+        {
+          "name": "Get Chat Credentials",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/integrations/tencent/chat/credentials",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "type": "text/javascript",
+                  "exec": [
+                    "pm.test('chat endpoint is safely gated', () => pm.expect(pm.response.code).to.be.oneOf([200, 401, 503]));",
+                    "if (pm.response.code === 200) pm.expect(pm.response.json()?.data).to.not.have.property('secret');"
+                  ]
+                }
+              }
+            ],
+            "description": "Returns SDKAppID, the authenticated user's public ULID as UserID, a short-lived chat signature, and expiry. It never returns Tencent secrets."
+          }
+        },
+        {
+          "name": "Before-Send Webhook Fixture (Provider Only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CallbackCommand\": \"C2C.CallbackBeforeSendMsg\",\n  \"From_Account\": \"{{user_public_id}}\",\n  \"To_Account\": \"{{user_public_id}}\",\n  \"MsgSeq\": 1,\n  \"MsgRandom\": 123,\n  \"MsgKey\": \"postman-c2c-message-key\",\n  \"MsgId\": \"postman-c2c-message-id\",\n  \"MsgBody\": [{\"MsgType\": \"TIMTextElem\", \"MsgContent\": {\"Text\": \"Hello\"}}]\n}"
+            },
+            "url": "{{base_url}}/api/integrations/tencent/chat/webhook?SdkAppid={{tencent_chat_sdk_app_id}}&CallbackCommand=C2C.CallbackBeforeSendMsg",
+            "description": "Local provider fixture only. Reserves chat.messages quota. It omits Tencent callback authentication and is unsuitable once a webhook token is configured."
+          }
+        },
+        {
+          "name": "After-Send Webhook Fixture (Provider Only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CallbackCommand\": \"C2C.CallbackAfterSendMsg\",\n  \"From_Account\": \"{{user_public_id}}\",\n  \"To_Account\": \"{{user_public_id}}\",\n  \"MsgSeq\": 1,\n  \"MsgRandom\": 123,\n  \"MsgTime\": 1789905600,\n  \"MsgKey\": \"postman-c2c-message-key\",\n  \"MsgId\": \"postman-c2c-message-id\",\n  \"SendMsgResult\": 0,\n  \"MsgBody\": [{\"MsgType\": \"TIMTextElem\", \"MsgContent\": {\"Text\": \"Hello\"}}]\n}"
+            },
+            "url": "{{base_url}}/api/integrations/tencent/chat/webhook?SdkAppid={{tencent_chat_sdk_app_id}}&CallbackCommand=C2C.CallbackAfterSendMsg",
+            "description": "Local provider fixture only. Uses the same MsgKey/MsgId as the before-send fixture to consume exactly one reservation. Live verification requires public HTTPS and Tencent callback configuration."
+          }
+        }
+      ]
+    },
+    {
+      "name": "20 - Translation",
+      "item": [
+        {
+          "name": "Translate Text",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Hello\",\n  \"source\": \"en\",\n  \"target\": \"ar\"\n}"
+            },
+            "url": "{{api_base}}/translations",
+            "description": "Mobile-authenticated Hunyuan ChatTranslations request. Tencent Cloud credentials stay on the backend; use an explicit supported source language."
+          }
+        }
+      ]
+    },
+    {
+      "name": "21 - Location Service",
+      "item": [
+        {
+          "name": "Search Places",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/locations/search?q={{location_query}}&region=Cairo",
+            "description": "Apple Maps-backed search. Requires q and either region/city or lat + lng. Returns Vista-normalized places and accepts only page=1."
+          }
+        },
+        {
+          "name": "Location Suggestions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/locations/suggestions?q={{location_query}}&region=Cairo",
+            "description": "Apple Maps search-autocomplete endpoint with a short cache, security throttle, and independent daily product quota."
+          }
+        },
+        {
+          "name": "Geocode Address",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/locations/geocode?address={{location_query}}&region=Cairo",
+            "description": "Apple Maps geocoding normalized to the existing Vista response contract."
+          }
+        },
+        {
+          "name": "Reverse Geocode",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/locations/reverse-geocode?lat={{latitude}}&lng={{longitude}}",
+            "description": "Apple Maps reverse geocoding normalized to the existing Vista response contract."
+          }
+        },
+        {
+          "name": "Driving Route",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/locations/routes?from_lat={{latitude}}&from_lng={{longitude}}&to_lat=30.0444&to_lng=31.2357&mode=driving",
+            "description": "Apple Maps directions. Only driving and walking remain exposed by the Vista contract."
+          }
+        }
+      ]
+    },
+    {
+      "name": "22 - Feature Limits",
+      "item": [
+        {
+          "name": "My Feature Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/me/features",
+            "description": "Returns effective daily limits, current UTC-day usage, remaining capacity, enforceability, and resets_at for the authenticated mobile user."
+          }
+        },
+        {
+          "name": "List Feature Definitions",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/features",
+            "description": "Requires feature-limits.view and the admin session cookie. Returns stable keys, defaults, enabled state, and enforceability metadata."
+          }
+        },
+        {
+          "name": "Update Feature Default",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"daily_limit\": {{feature_daily_limit}},\n  \"enabled\": true\n}"
+            },
+            "url": "{{admin_api_base}}/features/{{feature_key}}",
+            "description": "Sets the inherited daily default. Send daily_limit as null for unlimited."
+          }
+        },
+        {
+          "name": "Get User Feature Limits",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/users/{{user_public_id}}/feature-limits",
+            "description": "Returns every registered feature with inherited/custom/explicit-unlimited state and current usage."
+          }
+        },
+        {
+          "name": "Set User Feature Limit",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"{{feature_limit_mode}}\",\n  \"daily_limit\": {{feature_daily_limit}}\n}"
+            },
+            "url": "{{admin_api_base}}/users/{{user_public_id}}/feature-limits/{{feature_key}}",
+            "description": "Use mode=custom with daily_limit, mode=unlimited without daily_limit, or mode=inherit without daily_limit."
+          }
+        },
+        {
+          "name": "Get User Feature Usage",
+          "request": {
+            "method": "GET",
+            "url": "{{admin_api_base}}/users/{{user_public_id}}/feature-usage",
+            "description": "Returns current UTC-day used and reserved counters. No manual reset endpoint is exposed."
+          }
+        }
+      ]
+    }
+  ]
+}
