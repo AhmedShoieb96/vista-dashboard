@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Vista Hub API",
-    "description": "Staging-safe manual testing collection for the Vista Hub Laravel API. Import the companion staging environment before running requests. OTP uses Tencent Global SMS on staging; enter the received code only for the temporary Verify OTP request and never place it in this file or a report. Mobile APIs use Sanctum Bearer tokens captured at runtime. Admin APIs use the Laravel session cookie and X-XSRF-TOKEN; they require a separately provisioned staging admin account. The database is fresh and contains no demo data. Feature quotas default to unlimited. Provider-dependent Google and Apple sign-in, Tencent Chat, Hunyuan translation, and Apple Maps remain disabled or unavailable until configured. Feature-quota endpoints are deployed and available.",
+    "description": "Staging-safe manual testing collection for the Vista Hub Laravel API. Import the companion staging environment before running requests. OTP uses Tencent Global SMS on staging; enter the received code only for the temporary Verify OTP request and never place it in this file or a report. Mobile APIs use Sanctum Bearer tokens captured at runtime. Admin APIs use the Laravel session cookie and X-XSRF-TOKEN; they require a separately provisioned staging admin account. The database is fresh and contains no demo data. Feature quotas default to unlimited. DeepSeek text translation uses a server-only key; the staging provider check passed and translation is enabled. Authenticated API acceptance and quota settlement remain pending. Apple Maps is configured; Google and Apple sign-in are configured for staging but still need real mobile acceptance. Feature-quota endpoints are deployed and available. Travel documents are private owner-only uploads; staging uses HTTPS and test uploads must use synthetic files only. Account deletion uses purpose-bound challenges.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -124,7 +124,7 @@
     {
       "key": "admin_csrf_token",
       "value": "",
-      "description": "Runtime URL-decoded XSRF-TOKEN cookie for admin mutations."
+      "description": "Runtime URL-decoded XSRF-TOKEN cookie; refreshes after Admin Login."
     },
     {
       "key": "admin_email",
@@ -155,6 +155,40 @@
       "key": "tencent_chat_sdk_app_id",
       "value": "",
       "description": "Optional provider fixture identifier; leave empty until Tencent Chat is configured."
+    },
+    {
+      "key": "image_translation_target",
+      "value": "en",
+      "description": "Image translation target language; ar, en, zh, and the other documented ImageTranslateLLM targets are supported."
+    },
+    {
+      "key": "speech_language",
+      "value": "en",
+      "description": "Speech recognition language; ar and en are supported."
+    },
+    {
+      "key": "speech_transcription_id",
+      "value": "",
+      "description": "Runtime opaque transcription id captured from Submit Speech Transcription."
+    },
+    {
+      "key": "reel_id",
+      "value": ""
+    },
+    {
+      "key": "account_deletion_challenge_id",
+      "value": "",
+      "description": "Filled after Request Account Deletion OTP."
+    },
+    {
+      "key": "travel_document_public_id",
+      "value": "",
+      "description": "Filled after Upload Travel Document."
+    },
+    {
+      "key": "moderation_report_id",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -331,7 +365,7 @@
               "raw": "{\n  \"id_token\": \"{{google_id_token}}\",\n  \"device_identifier\": \"google-device\",\n  \"platform\": \"android\",\n  \"app_version\": \"1.0.0\"\n}"
             },
             "url": "{{api_base}}/auth/social/google",
-            "description": "A random placeholder token will fail. Supply a real Google ID token issued for a configured Android or iOS client."
+            "description": "Do not send real Google ID tokens to the public HTTP staging URL. After HTTPS is available, use a token issued for this environment's Web OAuth client ID."
           },
           "event": [
             {
@@ -360,10 +394,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"identity_token\": \"{{apple_identity_token}}\",\n  \"authorization_code\": \"{{apple_authorization_code}}\",\n  \"given_name\": null,\n  \"family_name\": null,\n  \"device_identifier\": \"apple-device\",\n  \"platform\": \"ios\",\n  \"app_version\": \"1.0.0\"\n}"
+              "raw": "{\n  \"identity_token\": \"{{apple_identity_token}}\",\n  \"authorization_code\": \"{{apple_authorization_code}}\",\n  \"nonce\": \"<raw nonce supplied to iOS hashing>\",\n  \"given_name\": null,\n  \"family_name\": null,\n  \"device_identifier\": \"apple-device\",\n  \"platform\": \"ios\",\n  \"app_version\": \"1.0.0\"\n}"
             },
             "url": "{{api_base}}/auth/social/apple",
-            "description": "Use valid identity_token and authorization_code values issued by the configured Apple client. Random placeholders will not verify."
+            "description": "Native iOS only. Hash a cryptographically random raw nonce with SHA-256 for Apple's request, then send the raw nonce here. Staging uses the owner-confirmed shared Maps/Sign in with Apple key; a real iOS login is still required for acceptance."
           },
           "event": [
             {
@@ -457,6 +491,107 @@
             ],
             "url": "{{api_base}}/auth/logout-all"
           }
+        },
+        {
+          "name": "Request Account Deletion OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/auth/account/deletion-otp",
+            "description": "Sends a purpose-bound OTP to the authenticated account phone. Do not save the code in this collection or an environment.",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "type": "text/javascript",
+                  "exec": [
+                    "if (pm.response.code === 201) pm.environment.set('account_deletion_challenge_id', pm.response.json()?.data?.challenge_id || '');"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "Request Google Deletion Challenge",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{mobile_token}}"}],
+            "url": "{{api_base}}/auth/account/deletion-google-challenge",
+            "description": "Google-only deletion. Requires HTTPS and an enabled Google provider. Capture challenge_id and nonce from the response for Android Credential Manager; do not store a Google ID token here."
+          }
+        },
+        {
+          "name": "Confirm Google Deletion",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{mobile_token}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "url": "{{api_base}}/auth/account/deletion-google-confirm",
+            "body": {"mode": "raw", "raw": "{\n  \"challenge_id\": \"<fresh challenge ID>\",\n  \"id_token\": \"<fresh nonce-bound Google ID token>\"\n}"},
+            "description": "Use only over HTTPS with a freshly selected Google account and ID token containing the challenge nonce. Do not save the token in Postman."
+          }
+        },
+        {
+          "name": "Request Apple Deletion Challenge",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{mobile_token}}"}],
+            "url": "{{api_base}}/auth/account/deletion-apple-challenge",
+            "description": "Apple-linked account without a verified phone. Capture challenge_id and raw nonce transiently. Requires the same Sanctum token for confirmation."
+          }
+        },
+        {
+          "name": "Confirm Apple Deletion",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{mobile_token}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "url": "{{api_base}}/auth/account/deletion-apple-confirm",
+            "body": {"mode": "raw", "raw": "{\n  \"challenge_id\": \"<fresh challenge ID>\",\n  \"identity_token\": \"<fresh Apple ID token>\",\n  \"authorization_code\": \"<fresh single-use Apple code>\",\n  \"nonce\": \"<raw challenge nonce>\"\n}"},
+            "description": "Native iOS fresh reauthentication. SHA-256 hash the challenge nonce for Apple; return the raw nonce here. Do not store provider tokens or codes in Postman. Only 200 means deletion completed."
+          }
+        },
+        {
+          "name": "Delete Account",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{api_base}}/auth/account",
+            "description": "Requires the challenge ID from the previous request and the one-time code entered at run time. On success the current and all other mobile tokens are revoked.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_id\": \"{{account_deletion_challenge_id}}\",\n  \"code\": \"{{otp_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "type": "text/javascript",
+                  "exec": [
+                    "if (pm.response.code === 200) pm.environment.unset('mobile_token');"
+                  ]
+                }
+              }
+            ]
+          }
         }
       ]
     },
@@ -513,7 +648,9 @@
                 "exec": [
                   "const body = pm.response.json();",
                   "pm.test('admin login response', () => pm.expect(pm.response.code).to.be.oneOf([200, 401, 422]));",
-                  "if (body?.data) pm.expect(body.data).to.not.have.property('id');"
+                  "if (body?.data) pm.expect(body.data).to.not.have.property('id');",
+                  "const xsrf = pm.cookies.get('XSRF-TOKEN');",
+                  "if (xsrf) pm.environment.set('admin_csrf_token', decodeURIComponent(xsrf));"
                 ]
               }
             }
@@ -1694,7 +1831,49 @@
               "raw": "{\n  \"text\": \"Hello\",\n  \"source\": \"en\",\n  \"target\": \"ar\"\n}"
             },
             "url": "{{api_base}}/translations",
-            "description": "Mobile-authenticated Hunyuan ChatTranslations request. Tencent Cloud credentials stay on the backend; use an explicit supported source language."
+            "description": "Mobile-authenticated DeepSeek deepseek-flash translation request. Use distinct explicit `source` and `target` codes from `en`, `ar`, and `zh`; `auto` is unsupported. Up to 2,000 characters. Enable staging only after the bounded provider check succeeds. Credentials stay on the backend. Consumes the `translation` daily quota only on success."
+          }
+        },
+        {
+          "name": "Translate Image",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('image translated or provider status reported safely', () => pm.expect([200, 422, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) pm.test('translated JPEG returned', () => pm.expect(pm.response.json()?.data?.image?.content_type).to.eql('image/jpeg'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": [],
+                  "description": "Select a PNG or JPEG of at most 5 MB. A resolution of 600x800 or higher gives the best recognition."
+                },
+                {
+                  "key": "target",
+                  "value": "{{image_translation_target}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{api_base}}/translations/images",
+            "description": "Tencent TMT ImageTranslateLLM. Multipart upload; the source language is detected from the image. Returns source/target text, line details, and the translated image as base64 JPEG. Images are not stored. Consumes the `translation.image` daily quota; 10 requests/minute per user."
           }
         }
       ]
@@ -1702,6 +1881,20 @@
     {
       "name": "21 - Location Service",
       "item": [
+        {
+          "name": "MapKit JS WebView Token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/maps/token",
+            "description": "Authenticated HTTPS-only MapKit JS token. Response: data.token and data.expires_at (UTC). Do not save the JWT to this collection or environment. Requires a provisioned replacement Maps key; fixed WebView document origin: https://vistahub.bond."
+          }
+        },
         {
           "name": "Search Places",
           "request": {
@@ -1857,6 +2050,607 @@
             "method": "GET",
             "url": "{{admin_api_base}}/users/{{user_public_id}}/feature-usage",
             "description": "Returns current UTC-day used and reserved counters. No manual reset endpoint is exposed."
+          }
+        }
+      ]
+    },
+    {
+      "name": "23 - Speech",
+      "item": [
+        {
+          "name": "Submit Speech Transcription",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('transcription accepted or provider status reported safely', () => pm.expect([202, 422, 503]).to.include(pm.response.code));",
+                  "if (body?.data?.id) pm.environment.set('speech_transcription_id', body.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "audio",
+                  "type": "file",
+                  "src": [],
+                  "description": "Select a WAV, MP3, M4A, AAC, OGG/Opus, FLAC, or AMR clip of at most 3 MB and 60 seconds."
+                },
+                {
+                  "key": "language",
+                  "value": "{{speech_language}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{api_base}}/speech/transcriptions",
+            "description": "Tencent ASR recording recognition. Returns HTTP 202 with an opaque, user-bound `id` valid for 24 hours; poll the result request. Audio is not stored. Consumes the `speech.transcription` daily quota; 10 submissions/minute per user."
+          }
+        },
+        {
+          "name": "Get Speech Transcription",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('transcription status returned', () => pm.expect(pm.response.code).to.eql(200));",
+                  "pm.test('status is normalized', () => pm.expect(['processing', 'completed', 'failed']).to.include(pm.response.json()?.data?.status));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/speech/transcriptions/{{speech_transcription_id}}",
+            "description": "Poll every 1-2 seconds until `status` is `completed` or `failed`. Completed results include `text`, `duration_ms`, and sentence `segments` with word timestamps. Other users receive 404. 60 polls/minute per user."
+          }
+        },
+        {
+          "name": "Synthesize Speech",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('speech synthesized or provider status reported safely', () => pm.expect([200, 422, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) pm.test('audio returned', () => pm.expect(pm.response.json()?.data?.audio_base64).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Welcome to Vista Hub.\",\n  \"language\": \"en\",\n  \"voice\": \"werose\",\n  \"codec\": \"mp3\",\n  \"speed\": 0,\n  \"volume\": 0\n}"
+            },
+            "url": "{{api_base}}/speech/syntheses",
+            "description": "Tencent TextToVoice. Tencent supports English and Chinese only; Vista Hub exposes English voices `werose` and `wejack`. Arabic returns HTTP 422. Up to 500 characters; codec `mp3` or `wav`; speed -2..6; volume 0..10. Returns base64 audio, not stored. Consumes the `speech.synthesis` daily quota; 20 requests/minute per user."
+          }
+        }
+      ]
+    },
+    {
+      "name": "24 - Reels",
+      "item": [
+        {
+          "name": "Create Reel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{api_base}}/reels",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"caption\": \"Sunset over Cairo\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('reel created', () => pm.expect(pm.response.code).to.eql(201));",
+                  "const id = pm.response.json()?.data?.public_id; if (id) pm.environment.set('reel_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload Reel Media",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/reels/{{reel_id}}/upload",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": [],
+                  "description": "Select a small MP4 no larger than 6 MB."
+                },
+                {
+                  "key": "duration_seconds",
+                  "value": "15",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Complete Reel Upload",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/reels/{{reel_id}}/complete"
+          }
+        },
+        {
+          "name": "My Reels",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/reels/mine"
+          }
+        },
+        {
+          "name": "Public Reels Feed",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{api_base}}/reels"
+          }
+        },
+        {
+          "name": "Get Reel",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{api_base}}/reels/{{reel_id}}"
+          }
+        },
+        {
+          "name": "Play Reel Media",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{api_base}}/reels/{{reel_id}}/media"
+          }
+        },
+        {
+          "name": "Update Reel Caption",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{api_base}}/reels/{{reel_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"caption\": \"Updated caption\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Own Reel",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/reels/{{reel_id}}"
+          }
+        },
+        {
+          "name": "Admin List Reels",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{admin_api_base}}/reels"
+          }
+        },
+        {
+          "name": "Admin Inspect Reel",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{admin_api_base}}/reels/{{reel_id}}"
+          }
+        },
+        {
+          "name": "Admin Hide Reel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/reels/{{reel_id}}/hide",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Moderation test\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Admin Unhide Reel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/reels/{{reel_id}}/unhide"
+          }
+        }
+      ]
+    },
+    {
+      "name": "25 - Travel Documents",
+      "item": [
+        {
+          "name": "List Travel Documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/me/travel-documents",
+            "description": "Lists the authenticated user's private documents."
+          }
+        },
+        {
+          "name": "Upload Travel Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/me/travel-documents",
+            "description": "Multipart upload. Select a synthetic PDF/JPEG/PNG file in Postman. Maximum 10 MiB; never upload real identity documents over HTTP staging.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "type",
+                  "value": "visa",
+                  "type": "text"
+                },
+                {
+                  "key": "title",
+                  "value": "Synthetic staging sample",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "type": "text/javascript",
+                  "exec": [
+                    "if (pm.response.code === 201) pm.environment.set('travel_document_public_id', pm.response.json()?.data?.public_id || '');"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "Get Travel Document",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/me/travel-documents/{{travel_document_public_id}}",
+            "description": "Reads metadata for a document owned by the authenticated user."
+          }
+        },
+        {
+          "name": "Download Travel Document",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/me/travel-documents/{{travel_document_public_id}}/download",
+            "description": "Streams the private file after owner authorization."
+          }
+        },
+        {
+          "name": "Delete Travel Document",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/me/travel-documents/{{travel_document_public_id}}",
+            "description": "Permanently deletes the authenticated user's private document and storage object."
+          }
+        }
+      ]
+    },
+    {
+      "name": "26 - Reel Report and Block",
+      "item": [
+        {
+          "name": "Report Reel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{api_base}}/reels/{{reel_id}}/reports",
+            "description": "201 new, 200 duplicate. Requires mobile token. 401 guest, 403 own Reel, 422 invalid, 429 throttled.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"harassment\",\n  \"details\": \"Synthetic example only\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?.report_id; if (id) pm.environment.set('moderation_report_id', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Report Creator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{api_base}}/users/{{user_public_id}}/reports",
+            "description": "Report a creator by public ULID. 201 new, 200 duplicate.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"harassment\",\n  \"details\": \"Synthetic example only\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Block Creator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/users/{{user_public_id}}/block",
+            "description": "201 new, 200 already blocked. Personal Reel filter only."
+          }
+        },
+        {
+          "name": "Unblock Creator",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/users/{{user_public_id}}/block",
+            "description": "200 even when already unblocked."
+          }
+        },
+        {
+          "name": "List Blocked Users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobile_token}}"
+              }
+            ],
+            "url": "{{api_base}}/me/blocked-users",
+            "description": "Personal cursor list; follow links.next."
+          }
+        },
+        {
+          "name": "Admin List Reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{admin_api_base}}/moderation/reports?status=pending",
+            "description": "Admin session cookie with reels.view. Optional status, target_type, older_than_hours filters."
+          }
+        },
+        {
+          "name": "Admin Inspect Report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{admin_api_base}}/moderation/reports/{{moderation_report_id}}",
+            "description": "Admin session cookie with reels.view; reporter identity omitted."
+          }
+        },
+        {
+          "name": "Admin Mark Under Review",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/moderation/reports/{{moderation_report_id}}/resolve",
+            "description": "Admin session + CSRF + reels.moderate.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_review\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Admin Dismiss Report",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/moderation/reports/{{moderation_report_id}}/resolve",
+            "description": "A decided report must be reopened before another decision.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"dismissed\",\n  \"moderation_notes\": \"Synthetic review decision\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Admin Action and Hide Reel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{admin_csrf_token}}"
+              }
+            ],
+            "url": "{{admin_api_base}}/moderation/reports/{{moderation_report_id}}/resolve",
+            "description": "Only a Reel report can hide content; action and hide occur in one transaction.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"actioned\",\n  \"moderation_notes\": \"Synthetic review decision\",\n  \"hide_reel\": true,\n  \"hide_reason\": \"Unsafe content\"\n}"
+            }
           }
         }
       ]

@@ -1,6 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const BACKEND_BASE = process.env.BACKEND_API_BASE || process.env.NEXT_PUBLIC_API_BASE || "http://43.160.243.217";
+const BACKEND_BASE = (
+  process.env.BACKEND_API_BASE ||
+  process.env.NEXT_PUBLIC_API_BASE ||
+  "https://api-staging.vistahub.bond"
+).replace(/\/+$/, "");
+
+// Staging cookies are issued with `Secure` (and may carry a backend Domain).
+// When the dashboard itself is served over plain HTTP (e.g. a LAN/IP deploy),
+// browsers drop Secure cookies, so strip those attributes before forwarding.
+function rewriteSetCookieForClient(cookie: string, clientIsHttps: boolean): string {
+  let out = cookie.replace(/;\s*domain=[^;]*/gi, "");
+  if (!clientIsHttps) out = out.replace(/;\s*secure(?=;|$)/gi, "");
+  return out;
+}
 
 // In-memory cookie store for server-to-server Sanctum session persistence
 // This acts as a reliable fallback when browsers restrict cross-domain cookies
@@ -96,8 +109,10 @@ async function handleProxy(req: NextRequest, { params }: { params: Promise<{ pat
     }
 
     // Forward set-cookie headers to client
+    const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const clientIsHttps = (forwardedProto || req.nextUrl.protocol.replace(":", "")) === "https";
     for (const cookie of setCookieHeaders) {
-      response.headers.append("set-cookie", cookie);
+      response.headers.append("set-cookie", rewriteSetCookieForClient(cookie, clientIsHttps));
     }
 
     return response;

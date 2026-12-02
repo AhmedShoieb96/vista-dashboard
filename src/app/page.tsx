@@ -296,7 +296,7 @@ export default function DashboardOverviewPage() {
             <div className="space-y-2.5 text-xs">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
                 <span className="text-slate-500 font-medium">نقطة الـ API الأساسية:</span>
-                <span className="font-mono text-slate-800 font-bold">43.160.243.217</span>
+                <span className="font-mono text-slate-800 font-bold" dir="ltr">api-staging.vistahub.bond</span>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
                 <span className="text-slate-500 font-medium">زمن الاستجابة (Latency):</span>

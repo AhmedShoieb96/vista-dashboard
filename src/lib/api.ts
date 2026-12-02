@@ -11,6 +11,9 @@ import {
   UserFeatureLimit,
   UserFeatureUsage,
   PaginatedResponse,
+  Reel,
+  ModerationReport,
+  ResolveReportPayload,
 } from "@/types";
 
 const PROXY_BASE = "/api/proxy";
@@ -472,13 +475,120 @@ class ApiClient {
     return {};
   }
 
+  // --- Reels moderation ---
+  async getReels(params: { page?: number; cursor?: string; status?: string; search?: string } = {}): Promise<ListResult<Reel>> {
+    const q = new URLSearchParams();
+    if (params.page) q.set("page", params.page.toString());
+    if (params.cursor) q.set("cursor", params.cursor);
+    if (params.status) q.set("status", params.status);
+    if (params.search) q.set("search", params.search);
+    const qs = q.toString();
+    const res = await this.request<any>(`/api/admin/v1/reels${qs ? `?${qs}` : ""}`, { method: "GET" });
+    return normalizeList<Reel>(res);
+  }
+
+  async getReel(reelId: string): Promise<Reel | null> {
+    const res = await this.request<{ data: Reel }>(`/api/admin/v1/reels/${reelId}`, { method: "GET" });
+    return res.data?.data || null;
+  }
+
+  async hideReel(reelId: string, reason: string): Promise<{ data?: Reel; error?: string }> {
+    const res = await this.request<{ data: Reel }>(`/api/admin/v1/reels/${reelId}/hide`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+    if (res.error) return { error: res.error };
+    return { data: res.data?.data };
+  }
+
+  async unhideReel(reelId: string): Promise<{ data?: Reel; error?: string }> {
+    const res = await this.request<{ data: Reel }>(`/api/admin/v1/reels/${reelId}/unhide`, { method: "POST" });
+    if (res.error) return { error: res.error };
+    return { data: res.data?.data };
+  }
+
+  // --- Moderation reports ---
+  async getModerationReports(
+    params: { status?: string; target_type?: string; older_than_hours?: number; page?: number; cursor?: string } = {}
+  ): Promise<ListResult<ModerationReport>> {
+    const q = new URLSearchParams();
+    if (params.status) q.set("status", params.status);
+    if (params.target_type) q.set("target_type", params.target_type);
+    if (params.older_than_hours) q.set("older_than_hours", params.older_than_hours.toString());
+    if (params.page) q.set("page", params.page.toString());
+    if (params.cursor) q.set("cursor", params.cursor);
+    const qs = q.toString();
+    const res = await this.request<any>(`/api/admin/v1/moderation/reports${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+    return normalizeList<ModerationReport>(res);
+  }
+
+  async getModerationReport(reportId: string): Promise<ModerationReport | null> {
+    const res = await this.request<{ data: ModerationReport }>(`/api/admin/v1/moderation/reports/${reportId}`, {
+      method: "GET",
+    });
+    return res.data?.data || null;
+  }
+
+  async resolveModerationReport(
+    reportId: string,
+    payload: ResolveReportPayload
+  ): Promise<{ data?: ModerationReport; error?: string; status: number }> {
+    const res = await this.request<{ data: ModerationReport }>(
+      `/api/admin/v1/moderation/reports/${reportId}/resolve`,
+      { method: "POST", body: JSON.stringify(payload) }
+    );
+    if (res.error) return { error: res.error, status: res.status };
+    return { data: res.data?.data, status: res.status };
+  }
+
   // --- Playground / Services ---
+  // DeepSeek text translation: explicit `source`/`target` from en|ar|zh ("auto" is unsupported).
+  // Note: this endpoint requires a mobile Bearer token, so an admin session gets 401.
   async testTranslation(text: string, targetLanguage = "ar", sourceLanguage = "zh"): Promise<any> {
     return this.request("/api/v1/translations", {
       method: "POST",
-      body: JSON.stringify({ text, target_language: targetLanguage, source_language: sourceLanguage }),
+      body: JSON.stringify({ text, source: sourceLanguage, target: targetLanguage }),
     });
   }
+}
+
+export interface ListResult<T> {
+  items: T[];
+  error?: string;
+  status: number;
+  total?: number;
+  lastPage?: number;
+  nextCursor?: string | null;
+  prevCursor?: string | null;
+}
+
+function cursorFrom(link: string | null | undefined): string | null {
+  if (!link) return null;
+  try {
+    return new URL(link, "http://local").searchParams.get("cursor");
+  } catch {
+    return null;
+  }
+}
+
+// Accepts a bare array, `{ data: [] }`, length-aware pagination (`meta.last_page`)
+// or cursor pagination (`links.next` / `meta.next_cursor`).
+function normalizeList<T>(res: { data: any; error?: string; status: number }): ListResult<T> {
+  const body = res.data;
+  if (res.error) return { items: [], error: res.error, status: res.status };
+  const items: T[] = Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : [];
+  const meta = body?.meta || {};
+  const links = body?.links || {};
+  return {
+    items,
+    status: res.status,
+    total: typeof meta.total === "number" ? meta.total : undefined,
+    lastPage: typeof meta.last_page === "number" ? meta.last_page : undefined,
+    nextCursor: meta.next_cursor ?? cursorFrom(links.next),
+    prevCursor: meta.prev_cursor ?? cursorFrom(links.prev),
+  };
 }
 
 export const api = new ApiClient();

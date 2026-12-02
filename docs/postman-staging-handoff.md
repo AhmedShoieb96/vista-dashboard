@@ -11,11 +11,11 @@ Import these files into Postman:
 
 Select **Vista Hub - Staging** as the active environment. Its safe public values are:
 
-- Base URL: `http://43.160.243.217`
-- Mobile API: `http://43.160.243.217/api/v1`
-- Admin API: `http://43.160.243.217/api/admin/v1`
+- Base URL: `https://api-staging.vistahub.bond`
+- Mobile API: `https://api-staging.vistahub.bond/api/v1`
+- Admin API: `https://api-staging.vistahub.bond/api/admin/v1`
 
-The collection contains 23 folders and 79 requests, and keeps the Postman Collection v2.1 schema. The first folder contains `GET /up` and `GET /` reachability checks. The environment contains 31 variables; all credential/token values remain empty.
+The collection contains 27 folders and 118 requests, and keeps the Postman Collection v2.1 schema. The first folder contains `GET /up` and `GET /` reachability checks. The environment contains 38 variables; all credential/token values remain empty.
 
 ## Safe run order
 
@@ -61,7 +61,7 @@ For `mode=unlimited` or `mode=inherit`, remove `daily_limit` from the Postman bo
 - Hunyuan translation: **LATER / REPLACEMENT DECISION PENDING**; no staging request was sent and no obsolete TMT `TextTranslate` replacement was added.
 - ASR: **LATER / OUT OF SCOPE**; no confirmed Vista Hub requirement or endpoint exists.
 - Google and Apple sign-in: disabled until provider configuration and real client-issued tokens exist.
-- HTTPS/domain: pending; current staging is HTTP-only at the IP address.
+- HTTPS/domain: **DONE**; staging is served at `https://api-staging.vistahub.bond`. Remove any HTTP IP fallback from clients.
 
 ## Safe checks and handoff
 

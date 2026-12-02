@@ -16,6 +16,8 @@ const pageTitles: Record<string, { ar: string; en: string }> = {
   "/schedules": { ar: "جدول المزارات اليومية", en: "Group Schedules & Itinerary" },
   "/users": { ar: "المستخدمين وإدارة الكوتا", en: "Users & Quota Overrides" },
   "/tour-guides": { ar: "مراجعة المرشدين السياحيين", en: "Tour Guides Review" },
+  "/reels": { ar: "إدارة الريلز", en: "Reels Moderation" },
+  "/moderation": { ar: "بلاغات المحتوى", en: "Moderation Reports" },
   "/features": { ar: "إدارة حصص الخدمات (Limits)", en: "Feature Quotas Catalog" },
   "/system": { ar: "حالة النظام وأدوات الـ API", en: "System Status & API Explorer" },
 };

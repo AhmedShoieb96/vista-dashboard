@@ -139,7 +139,7 @@ export default function LoginPage() {
 
         <div className="mt-8 pt-5 border-t border-slate-100 text-center">
           <p className="text-[11px] text-slate-400">
-            Backend API: <span className="font-mono text-slate-600 font-bold">43.160.243.217</span> (Staging v1)
+            Backend API: <span className="font-mono text-slate-600 font-bold">api-staging.vistahub.bond</span> (Staging v1)
           </p>
         </div>
       </div>

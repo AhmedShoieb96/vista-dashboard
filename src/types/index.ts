@@ -157,3 +157,56 @@ export interface SystemHealth {
     queue: boolean;
   };
 }
+
+// --- Reels moderation (GET/POST /api/admin/v1/reels) ---
+export type ReelStatus = "pending_upload" | "processing" | "published" | "hidden" | "failed" | string;
+
+export interface Reel {
+  public_id: string;
+  caption: string | null;
+  status?: ReelStatus;
+  is_hidden?: boolean;
+  hidden?: boolean;
+  hidden_at?: string | null;
+  hidden_reason?: string | null;
+  hide_reason?: string | null;
+  duration_seconds?: number | null;
+  media_url?: string | null;
+  thumbnail_url?: string | null;
+  reports_count?: number;
+  creator?: Partial<User> & { public_id?: string };
+  user?: Partial<User> & { public_id?: string };
+  created_at?: string;
+  updated_at?: string;
+  [key: string]: any;
+}
+
+// --- Moderation reports (GET/POST /api/admin/v1/moderation/reports) ---
+export type ModerationReportStatus = "pending" | "in_review" | "dismissed" | "actioned" | string;
+export type ModerationTargetType = "reel" | "user" | string;
+
+export interface ModerationReport {
+  public_id?: string;
+  report_id?: string;
+  id?: string;
+  status: ModerationReportStatus;
+  reason: string;
+  details?: string | null;
+  target_type?: ModerationTargetType;
+  target_public_id?: string | null;
+  target?: { type?: string; public_id?: string; caption?: string | null; name?: string | null; [key: string]: any } | null;
+  reel?: Reel | null;
+  reported_user?: Partial<User> | null;
+  moderation_notes?: string | null;
+  resolved_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  [key: string]: any;
+}
+
+export interface ResolveReportPayload {
+  status: "in_review" | "dismissed" | "actioned" | "pending";
+  moderation_notes?: string;
+  hide_reel?: boolean;
+  hide_reason?: string;
+}

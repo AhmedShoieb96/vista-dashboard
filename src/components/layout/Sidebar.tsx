@@ -12,6 +12,8 @@ import {
   UsersIcon,
   GuidesIcon,
   FeaturesIcon,
+  ReelsIcon,
+  FlagIcon,
   SystemIcon,
   LogOutIcon,
   XIcon,
@@ -30,6 +32,8 @@ const navItems = [
   { href: "/schedules", label: "جدول المزارات", labelEn: "Schedules", icon: ScheduleIcon },
   { href: "/users", label: "المستخدمين والكوتا", labelEn: "Users", icon: UsersIcon },
   { href: "/tour-guides", label: "المرشدين السياحيين", labelEn: "Tour Guides", icon: GuidesIcon },
+  { href: "/reels", label: "إدارة الريلز", labelEn: "Reels", icon: ReelsIcon },
+  { href: "/moderation", label: "بلاغات المحتوى", labelEn: "Moderation Reports", icon: FlagIcon },
   { href: "/features", label: "إدارة الحصص والـ Limits", labelEn: "Feature Quotas", icon: FeaturesIcon },
   { href: "/system", label: "حالة النظام وتجربة الـ API", labelEn: "System Health", icon: SystemIcon },
 ];
