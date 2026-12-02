@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 import { useAuth } from "@/contexts/AuthContext";
 import { VistaLogo } from "@/components/logo/VistaLogo";
+import { Spinner } from "@/components/ui";
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -17,42 +18,30 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading && !user && !isLoginPage) {
-      router.push("/login");
+      router.replace("/login");
     }
   }, [loading, user, isLoginPage, router]);
 
   if (isLoginPage) {
-    return <main className="min-h-screen bg-slate-50">{children}</main>;
+    return <main className="min-h-screen bg-zinc-50">{children}</main>;
   }
 
-  if (loading) {
+  if (loading || !user) {
     return (
-      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-50 text-slate-800 p-4">
-        <div className="relative flex flex-col items-center gap-4">
-          <VistaLogo size="lg" showTagline={true} />
-          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium mt-2">
-            <span className="w-2 h-2 rounded-full bg-[#FD8504] animate-ping" />
-            جاري تهيئة لوحة التحكم والتحقق من الجلسة...
-          </div>
-        </div>
+      <div className="flex min-h-screen w-full flex-col items-center justify-center gap-6 bg-zinc-50">
+        <VistaLogo size="md" />
+        <Spinner className="size-5 text-zinc-400" />
       </div>
     );
   }
 
-  if (!user && !isLoginPage) {
-    return null;
-  }
-
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
-      {/* Sidebar Navigation */}
+    <div className="flex min-h-screen bg-zinc-50">
       <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         <Header onToggleMobile={() => setMobileOpen(true)} />
-        <main className="flex-1 p-4 lg:p-8 overflow-y-auto">
-          <div className="max-w-7xl mx-auto w-full space-y-6">
+        <main className="flex-1 px-4 py-6 lg:px-8 lg:py-8">
+          <div key={pathname} className="mx-auto w-full max-w-6xl animate-page-in space-y-6">
             {children}
           </div>
         </main>

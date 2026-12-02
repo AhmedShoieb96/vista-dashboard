@@ -4,121 +4,95 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { VistaLogo } from "@/components/logo/VistaLogo";
-import {
-  DashboardIcon,
-  TripsIcon,
-  GroupsIcon,
-  ScheduleIcon,
-  UsersIcon,
-  GuidesIcon,
-  FeaturesIcon,
-  ReelsIcon,
-  FlagIcon,
-  SystemIcon,
-  LogOutIcon,
-  XIcon,
-} from "@/components/icons";
+import { LogOutIcon, XIcon } from "@/components/icons";
+import { Avatar } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import { role } from "@/lib/labels";
+import { cn } from "@/lib/cn";
+import { NAV } from "./nav";
 
 interface SidebarProps {
   mobileOpen: boolean;
   setMobileOpen: (open: boolean) => void;
 }
 
-const navItems = [
-  { href: "/", label: "لوحة التحكم", labelEn: "Overview", icon: DashboardIcon },
-  { href: "/trips", label: "الرحلات السياحية", labelEn: "Trips", icon: TripsIcon },
-  { href: "/groups", label: "المجموعات", labelEn: "Groups", icon: GroupsIcon },
-  { href: "/schedules", label: "جدول المزارات", labelEn: "Schedules", icon: ScheduleIcon },
-  { href: "/users", label: "المستخدمين والكوتا", labelEn: "Users", icon: UsersIcon },
-  { href: "/tour-guides", label: "المرشدين السياحيين", labelEn: "Tour Guides", icon: GuidesIcon },
-  { href: "/reels", label: "إدارة الريلز", labelEn: "Reels", icon: ReelsIcon },
-  { href: "/moderation", label: "بلاغات المحتوى", labelEn: "Moderation Reports", icon: FlagIcon },
-  { href: "/features", label: "إدارة الحصص والـ Limits", labelEn: "Feature Quotas", icon: FeaturesIcon },
-  { href: "/system", label: "حالة النظام وتجربة الـ API", labelEn: "System Health", icon: SystemIcon },
-];
-
 export function Sidebar({ mobileOpen, setMobileOpen }: SidebarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const { confirm } = useConfirm();
+
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+
+  const handleLogout = async () => {
+    const ok = await confirm({ title: "تسجيل الخروج؟", description: "سيتم إنهاء الجلسة الحالية.", confirmLabel: "تسجيل الخروج" });
+    if (ok) logout();
+  };
 
   const content = (
-    <div className="flex flex-col h-full bg-white border-l border-slate-200 text-slate-700">
-      {/* Brand Header */}
-      <div className="p-5 flex items-center justify-between border-b border-slate-100">
+    <div className="flex h-full flex-col border-e border-zinc-200 bg-white">
+      <div className="flex h-14 items-center justify-between px-4">
         <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center">
-          <VistaLogo size="md" showTagline={true} />
+          <VistaLogo size="sm" />
         </Link>
         <button
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition"
+          aria-label="إغلاق القائمة"
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 lg:hidden"
         >
-          <XIcon className="w-5 h-5" />
+          <XIcon className="size-4" />
         </button>
       </div>
 
-      {/* Navigation Links */}
-      <div className="flex-1 overflow-y-auto py-5 px-3 space-y-1">
-        <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          القوائم الرئيسية
-        </div>
-        {navItems.map((item) => {
-          const isActive = pathname === item.href;
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl font-semibold text-xs transition-all duration-150 group ${
-                isActive
-                  ? "bg-[#FD8504] text-white shadow-sm shadow-[#FD8504]/30"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/80"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <Icon
-                  className={`w-4 h-4 transition-colors ${
-                    isActive ? "text-white" : "text-slate-500 group-hover:text-[#FD8504]"
-                  }`}
-                />
-                <div className="flex flex-col">
-                  <span>{item.label}</span>
-                  <span className={`text-[9px] ${isActive ? "text-orange-100" : "text-slate-400"}`}>
-                    {item.labelEn}
-                  </span>
-                </div>
-              </div>
-              {isActive && (
-                <div className="w-1.5 h-1.5 rounded-full bg-white" />
-              )}
-            </Link>
-          );
-        })}
-      </div>
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
+        {NAV.map((section, si) => (
+          <div key={si}>
+            {section.title && (
+              <div className="mb-1 px-2.5 text-xs font-medium text-zinc-400">{section.title}</div>
+            )}
+            <ul className="space-y-0.5">
+              {section.items.map((item) => {
+                const active = isActive(item.href);
+                const Icon = item.icon;
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={() => setMobileOpen(false)}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors duration-150",
+                        active
+                          ? "bg-zinc-100 font-medium text-zinc-900"
+                          : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900"
+                      )}
+                    >
+                      {active && <span className="absolute inset-y-2 start-0 w-0.5 rounded-full bg-brand-500" />}
+                      <Icon className={cn("size-4 shrink-0", active ? "text-brand-600" : "text-zinc-400")} />
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
 
-      {/* User / Session Profile Footer */}
-      <div className="p-4 border-t border-slate-100 bg-slate-50/70">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-8 h-8 rounded-full bg-[#FD8504] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
-              {user?.name ? user.name.charAt(0).toUpperCase() : "A"}
-            </div>
-            <div className="flex flex-col overflow-hidden">
-              <span className="text-xs font-bold text-slate-800 truncate max-w-[130px]">
-                {user?.name || "Staging Admin"}
-              </span>
-              <span className="text-[10px] text-[#FD8504] font-semibold">
-                {user?.roles?.[0] || "Super Admin"}
-              </span>
-            </div>
+      <div className="border-t border-zinc-100 p-3">
+        <div className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
+          <Avatar name={user?.name} seed={user?.public_id} size="sm" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13px] font-medium text-zinc-900">{user?.name || "مدير"}</div>
+            <div className="truncate text-xs text-zinc-500">{user?.roles?.[0] ? role(user.roles[0]).label : user?.email}</div>
           </div>
           <button
-            onClick={() => logout()}
-            title="تسجيل الخروج / Logout"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+            onClick={handleLogout}
+            title="تسجيل الخروج"
+            aria-label="تسجيل الخروج"
+            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-800"
           >
-            <LogOutIcon className="w-4 h-4" />
+            <LogOutIcon className="size-4" />
           </button>
         </div>
       </div>
@@ -127,24 +101,20 @@ export function Sidebar({ mobileOpen, setMobileOpen }: SidebarProps) {
 
   return (
     <>
-      {/* Desktop Fixed Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 h-screen sticky top-0 z-30">
-        {content}
-      </aside>
+      <aside className="sticky top-0 z-30 hidden h-screen w-60 shrink-0 lg:block">{content}</aside>
 
-      {/* Mobile Drawer Backdrop */}
-      {mobileOpen && (
-        <div
-          onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden transition-opacity"
-        />
-      )}
-
-      {/* Mobile Drawer */}
       <div
-        className={`fixed inset-y-0 right-0 z-50 w-72 transform transition-transform duration-200 ease-in-out lg:hidden shadow-2xl ${
+        onClick={() => setMobileOpen(false)}
+        className={cn(
+          "fixed inset-0 z-40 bg-zinc-950/30 transition-opacity duration-200 lg:hidden",
+          mobileOpen ? "opacity-100" : "pointer-events-none opacity-0"
+        )}
+      />
+      <div
+        className={cn(
+          "fixed inset-y-0 right-0 z-50 w-64 shadow-xl transition-transform duration-200 ease-out lg:hidden",
           mobileOpen ? "translate-x-0" : "translate-x-full"
-        }`}
+        )}
       >
         {content}
       </div>

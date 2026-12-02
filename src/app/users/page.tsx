@@ -1,646 +1,413 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { User, UserFeatureLimit, UserFeatureUsage } from "@/types";
-import {
-  UsersIcon,
-  SearchIcon,
-  RefreshIcon,
-  FeaturesIcon,
-  CheckIcon,
-  XIcon,
-  EyeIcon,
-  CopyIcon,
-  PhoneIcon,
-  ShieldIcon,
-  ClockIcon,
-} from "@/components/icons";
+import { UsersIcon, SearchIcon, FeaturesIcon, EyeIcon, CheckIcon } from "@/components/icons";
 import { useToast } from "@/contexts/ToastContext";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  DetailList,
+  DetailRow,
+  EmptyState,
+  IconButton,
+  IdText,
+  Input,
+  Modal,
+  PageHeader,
+  Pagination,
+  Segmented,
+  Select,
+  Skeleton,
+  TableSkeleton,
+  Toolbar,
+} from "@/components/ui";
+import { ROLE, role, userStatus, limitMode } from "@/lib/labels";
+import { formatDateTime, formatNumber } from "@/lib/format";
+
+type LimitMode = "inherit" | "unlimited" | "custom";
 
 export default function UsersPage() {
-  const { success, error: toastError, info } = useToast();
+  const { success, error: toastError } = useToast();
+  const { prompt } = useConfirm();
+
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // Filters (matching GET /users?search=&role=&status=&profile_completed=&per_page=15)
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [profileCompletedFilter, setProfileCompletedFilter] = useState("");
+  const [profileFilter, setProfileFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
+  const [lastPage, setLastPage] = useState(1);
+  const [total, setTotal] = useState<number | undefined>();
 
-  // Show User Modal (GET /users/{user_public_id})
-  const [showModalOpen, setShowModalOpen] = useState(false);
   const [detailUser, setDetailUser] = useState<User | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  // User Quotas Modal
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [limitsModalOpen, setLimitsModalOpen] = useState(false);
+  const [limitsUser, setLimitsUser] = useState<User | null>(null);
   const [limitsLoading, setLimitsLoading] = useState(false);
-  const [featureLimits, setFeatureLimits] = useState<UserFeatureLimit[]>([]);
-  const [featureUsage, setFeatureUsage] = useState<UserFeatureUsage[]>([]);
+  const [limits, setLimits] = useState<UserFeatureLimit[]>([]);
+  const [usage, setUsage] = useState<UserFeatureUsage[]>([]);
   const [updatingKey, setUpdatingKey] = useState<string | null>(null);
 
-  // Load Users (GET /users)
-  const loadUsers = async () => {
+  const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.getUsers({
         page,
-        search: search.trim() || undefined,
+        search: appliedSearch || undefined,
         role: roleFilter || undefined,
         status: statusFilter || undefined,
-        profile_completed: profileCompletedFilter || undefined,
+        profile_completed: profileFilter || undefined,
       });
-
-      if (res) {
-        setUsers(res.data || []);
-        setTotalPages(res.meta?.last_page || 1);
-        setTotalCount(res.meta?.total || 0);
-      }
+      setUsers(res?.data || []);
+      setLastPage(res?.meta?.last_page || 1);
+      setTotal(res?.meta?.total);
     } catch {
-      toastError("تعذر تحميل قائمة المستخدمين");
+      toastError("تعذر تحميل المستخدمين");
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, appliedSearch, roleFilter, statusFilter, profileFilter, toastError]);
 
   useEffect(() => {
-    loadUsers();
-  }, [page, roleFilter, statusFilter, profileCompletedFilter]);
+    const t = window.setTimeout(loadUsers, 0);
+    return () => window.clearTimeout(t);
+  }, [loadUsers]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
+  const filterChange = (setter: (v: string) => void) => (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setter(e.target.value);
+    setPage(1);
+  };
+
+  const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(1);
-    loadUsers();
+    setAppliedSearch(search.trim());
   };
 
-  // Open Show User Details Modal (GET /users/{user_public_id})
-  const handleOpenShowUser = async (u: User) => {
+  const hasFilters = !!(appliedSearch || roleFilter || statusFilter || profileFilter);
+  const clearFilters = () => {
+    setSearch("");
+    setAppliedSearch("");
+    setRoleFilter("");
+    setStatusFilter("");
+    setProfileFilter("");
+    setPage(1);
+  };
+
+  const openDetails = async (u: User) => {
     setDetailUser(u);
-    setShowModalOpen(true);
     setDetailLoading(true);
-    try {
-      const full = await api.getUser(u.public_id);
-      if (full) {
-        setDetailUser(full);
-      }
-    } catch {
-      // keep fallback
-    } finally {
-      setDetailLoading(false);
-    }
+    const full = await api.getUser(u.public_id).catch(() => null);
+    if (full) setDetailUser(full);
+    setDetailLoading(false);
   };
 
-  // Open Feature Quotas Modal
-  const handleOpenLimits = async (u: User) => {
-    setSelectedUser(u);
-    setLimitsModalOpen(true);
+  const openLimits = async (u: User) => {
+    setDetailUser(null);
+    setLimitsUser(u);
+    setLimits([]);
+    setUsage([]);
     setLimitsLoading(true);
     try {
-      const [limits, usage] = await Promise.all([
-        api.getUserFeatureLimits(u.public_id),
-        api.getUserFeatureUsage(u.public_id),
-      ]);
-      setFeatureLimits(limits || []);
-      setFeatureUsage(usage || []);
+      const [l, us] = await Promise.all([api.getUserFeatureLimits(u.public_id), api.getUserFeatureUsage(u.public_id)]);
+      setLimits(Array.isArray(l) ? l : []);
+      setUsage(Array.isArray(us) ? us : []);
     } catch {
-      toastError("تعذر تحميل كوتا المستخدم");
+      toastError("تعذر تحميل حدود المستخدم");
     } finally {
       setLimitsLoading(false);
     }
   };
 
-  // Update Feature Limit Override
-  const handleUpdateLimit = async (
-    featureKey: string,
-    mode: "inherit" | "unlimited" | "custom",
-    dailyLimit?: number
-  ) => {
-    if (!selectedUser) return;
-    setUpdatingKey(featureKey);
-    const res = await api.setUserFeatureLimit(selectedUser.public_id, featureKey, {
-      mode,
-      daily_limit: dailyLimit,
-    });
-    setUpdatingKey(null);
-
-    if (res.error) {
-      toastError(res.error);
-    } else {
-      success(`تم تحديث كوتا خدمة ${featureKey} بنجاح`);
-      const updated = await api.getUserFeatureLimits(selectedUser.public_id);
-      setFeatureLimits(updated || []);
+  const changeLimit = async (fl: UserFeatureLimit, mode: LimitMode) => {
+    if (!limitsUser) return;
+    let dailyLimit: number | undefined;
+    if (mode === "custom") {
+      const val = await prompt({
+        title: "حد يومي مخصص",
+        description: fl.key,
+        label: "عدد الطلبات المسموح بها يومياً",
+        inputType: "number",
+        min: 0,
+        defaultValue: String(fl.daily_limit ?? 10),
+        confirmLabel: "حفظ",
+      });
+      if (val === null) return;
+      dailyLimit = Number(val);
+      if (!Number.isFinite(dailyLimit) || dailyLimit < 0) return toastError("أدخل رقماً صحيحاً.");
+    } else if (mode === fl.mode) {
+      return;
     }
-  };
-
-  const copyToClipboard = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    info(`تم نسخ ${label} إلى الحافظة`);
+    setUpdatingKey(fl.key);
+    const res = await api.setUserFeatureLimit(limitsUser.public_id, fl.key, { mode, daily_limit: dailyLimit });
+    if (res.error) {
+      setUpdatingKey(null);
+      return toastError(res.error);
+    }
+    setLimits(await api.getUserFeatureLimits(limitsUser.public_id));
+    setUpdatingKey(null);
+    success("تم تحديث الحد");
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl lg:text-2xl font-black text-slate-900 flex items-center gap-2">
-            <UsersIcon className="w-6 h-6 text-[#FD8504]" />
-            <span>إدارة المستخدمين والحسابات (Admin Users)</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-1 font-medium">
-            استعراض حسابات المسافرين، التحقق من أرقام الهواتف SMS، مراقبة الأدوار وتخصيص كوتا الميزات.
-          </p>
-        </div>
+    <>
+      <PageHeader title="المستخدمون" description="حسابات المسافرين وأدوارهم وحدود استخدامهم." />
 
-        <div className="text-xs font-mono text-slate-700 px-3.5 py-2 rounded-xl bg-white border border-slate-200 shadow-xs font-bold">
-          إجمالي المستخدمين: <span className="text-[#FD8504]">{totalCount}</span>
-        </div>
-      </div>
+      <Card>
+        <Toolbar className="lg:flex-row">
+          <form onSubmit={submitSearch} className="relative w-full lg:max-w-xs">
+            <SearchIcon className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="ابحث بالاسم أو رقم الهاتف" className="ps-9" />
+          </form>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+            <Select value={roleFilter} onChange={filterChange(setRoleFilter)} className="sm:w-36" aria-label="الدور">
+              <option value="">كل الأدوار</option>
+              {["regular_user", "tour_guide", "super_admin"].map((k) => (
+                <option key={k} value={k}>
+                  {ROLE[k].label}
+                </option>
+              ))}
+            </Select>
+            <Select value={statusFilter} onChange={filterChange(setStatusFilter)} className="sm:w-32" aria-label="الحالة">
+              <option value="">كل الحالات</option>
+              <option value="active">نشط</option>
+              <option value="suspended">موقوف</option>
+            </Select>
+            <Select value={profileFilter} onChange={filterChange(setProfileFilter)} className="sm:w-36" aria-label="الملف الشخصي">
+              <option value="">كل الملفات</option>
+              <option value="1">ملف مكتمل</option>
+              <option value="0">ملف غير مكتمل</option>
+            </Select>
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                مسح
+              </Button>
+            )}
+          </div>
+        </Toolbar>
 
-      {/* Filter / Search Bar matching GET /users?search=&role=&status=&profile_completed=&per_page=15 */}
-      <form onSubmit={handleSearchSubmit} className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col lg:flex-row items-center justify-between gap-3 shadow-xs">
-        <div className="relative w-full lg:w-72">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث بالاسم أو رقم الهاتف..."
-            className="w-full pl-4 pr-10 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs font-medium focus:outline-none focus:border-[#FD8504] focus:bg-white placeholder-slate-400"
-          />
-          <SearchIcon className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-          {/* Role Filter */}
-          <select
-            value={roleFilter}
-            onChange={(e) => {
-              setRoleFilter(e.target.value);
-              setPage(1);
-            }}
-            className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold focus:outline-none focus:border-[#FD8504] focus:bg-white"
-          >
-            <option value="">جميع الأدوار (role)</option>
-            <option value="regular_user">مستخدم عادي (Regular)</option>
-            <option value="tour_guide">مرشد سياحي (Tour Guide)</option>
-            <option value="super_admin">مسؤول سوبر (Super Admin)</option>
-          </select>
-
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold focus:outline-none focus:border-[#FD8504] focus:bg-white"
-          >
-            <option value="">جميع الحالات (status)</option>
-            <option value="active">نشط (Active)</option>
-            <option value="suspended">معلق (Suspended)</option>
-          </select>
-
-          {/* Profile Completed Filter */}
-          <select
-            value={profileCompletedFilter}
-            onChange={(e) => {
-              setProfileCompletedFilter(e.target.value);
-              setPage(1);
-            }}
-            className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold focus:outline-none focus:border-[#FD8504] focus:bg-white"
-          >
-            <option value="">حالة الملف (profile_completed)</option>
-            <option value="1">ملف مكتمل (Completed)</option>
-            <option value="0">غير مكتمل (Incomplete)</option>
-          </select>
-
-          <button
-            type="submit"
-            className="btn-vista-primary px-4 py-2 rounded-xl text-xs font-bold shadow-xs cursor-pointer"
-          >
-            تطبيق الفلتر
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
-              setRoleFilter("");
-              setStatusFilter("");
-              setProfileCompletedFilter("");
-              setPage(1);
-              loadUsers();
-            }}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-600 transition cursor-pointer"
-            title="إعادة تعيين وتحديث"
-          >
-            <RefreshIcon className={`w-4 h-4 ${loading ? "animate-spin text-[#FD8504]" : ""}`} />
-          </button>
-        </div>
-      </form>
-
-      {/* Users Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
         {loading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-500">
-            <span className="w-8 h-8 border-2 border-[#FD8504] border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-semibold">جاري جلب بيانات المستخدمين من السيرفر...</span>
-          </div>
+          <TableSkeleton rows={8} cols={5} />
         ) : users.length === 0 ? (
-          <div className="p-16 text-center text-xs text-slate-500 space-y-2">
-            <UsersIcon className="w-10 h-10 text-slate-300 mx-auto" />
-            <div className="font-bold text-slate-700">لم يتم العثور على أي مستخدمين مطابقين</div>
-            <p className="text-slate-400">جرّب مسح الفلاتر أو البحث برقم هاتف أو اسم آخر.</p>
-          </div>
+          <EmptyState
+            icon={<UsersIcon />}
+            title={hasFilters ? "لا توجد نتائج" : "لا يوجد مستخدمون بعد"}
+            description={hasFilters ? "جرّب بحثاً أو فلاتر مختلفة." : undefined}
+            action={
+              hasFilters ? (
+                <Button size="sm" onClick={clearFilters}>
+                  مسح الفلاتر
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
+            <table className="data-table min-w-[760px]">
+              <thead>
                 <tr>
-                  <th className="px-5 py-3.5 font-bold">المستخدم (User)</th>
-                  <th className="px-5 py-3.5 font-bold">رقم الهاتف (Phone)</th>
-                  <th className="px-5 py-3.5 font-bold">توثيق الهاتف</th>
-                  <th className="px-5 py-3.5 font-bold">اكتمال الملف</th>
-                  <th className="px-5 py-3.5 font-bold">الدور (Roles)</th>
-                  <th className="px-5 py-3.5 font-bold">الحالة</th>
-                  <th className="px-5 py-3.5 font-bold text-center">الإجراءات</th>
+                  <th>المستخدم</th>
+                  <th>الهاتف</th>
+                  <th>الدور</th>
+                  <th>الملف</th>
+                  <th>الحالة</th>
+                  <th className="w-px" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {users.map((u) => (
-                  <tr key={u.public_id} className="hover:bg-slate-50/70 transition">
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-orange-100 text-[#FD8504] font-black text-xs flex items-center justify-center shrink-0 border border-orange-200">
-                          {u.name ? u.name.charAt(0) : "U"}
-                        </div>
-                        <div>
-                          <div className="font-extrabold text-slate-900">{u.name || "مستخدم جديد"}</div>
-                          <div className="font-mono text-[10px] text-slate-400 flex items-center gap-1">
-                            <span>{u.public_id.slice(0, 14)}...</span>
+              <tbody>
+                {users.map((u) => {
+                  const st = userStatus(u.status);
+                  return (
+                    <tr key={u.public_id}>
+                      <td>
+                        <button onClick={() => openDetails(u)} className="flex cursor-pointer items-center gap-3 text-start">
+                          <Avatar name={u.name} seed={u.public_id} />
+                          <div className="min-w-0">
+                            <div className="truncate font-medium text-zinc-900 hover:text-brand-700">{u.name || "بدون اسم"}</div>
+                            <div className="truncate text-xs text-zinc-500">{u.email || "—"}</div>
                           </div>
+                        </button>
+                      </td>
+                      <td>
+                        <span className="ltr inline-flex items-center gap-1.5 text-[13px] tabular-nums text-zinc-700">
+                          {u.phone}
+                          {u.phone_verified_at && (
+                            <span title="رقم موثق" className="text-emerald-600">
+                              <CheckIcon className="size-3.5" />
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="flex flex-wrap gap-1">
+                          {(u.roles?.length ? u.roles : ["regular_user"]).map((r) => (
+                            <Badge key={r} tone={role(r).tone}>
+                              {role(r).label}
+                            </Badge>
+                          ))}
                         </div>
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-4 font-mono text-slate-800 dir-ltr text-right font-semibold">
-                      {u.phone}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      {u.phone_verified_at ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
-                          <CheckIcon className="w-3 h-3" />
-                          <span>موثق بالـ SMS</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-bold">
-                          <span>قيد التحقق</span>
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      {u.profile_completed ? (
-                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-bold">
-                          مكتمل
-                        </span>
-                      ) : (
-                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
-                          غير مكتمل
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-1 flex-wrap">
-                        {(u.roles || ["regular_user"]).map((r) => (
-                          <span
-                            key={r}
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
-                              r === "tour_guide"
-                                ? "bg-amber-50 text-amber-800 border-amber-200"
-                                : r === "super_admin" || r === "admin"
-                                ? "bg-purple-50 text-purple-800 border-purple-200"
-                                : "bg-slate-100 text-slate-700 border-slate-200"
-                            }`}
-                          >
-                            {r}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          u.status === "active"
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-rose-50 text-rose-700 border border-rose-200"
-                        }`}
-                      >
-                        {u.status === "active" ? "نشط" : "معلق"}
-                      </span>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="flex items-center justify-center gap-1.5">
-                        {/* Show User Details */}
-                        <button
-                          onClick={() => handleOpenShowUser(u)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
-                          title="عرض تفاصيل المستخدم (Show User)"
-                        >
-                          <EyeIcon className="w-4 h-4" />
-                        </button>
-
-                        {/* Feature Quotas */}
-                        <button
-                          onClick={() => handleOpenLimits(u)}
-                          className="btn-vista-primary px-2.5 py-1 rounded-lg font-bold text-[11px] inline-flex items-center gap-1 shadow-xs cursor-pointer"
-                          title="تخصيص الكوتا"
-                        >
-                          <FeaturesIcon className="w-3.5 h-3.5" />
-                          <span>الكوتا</span>
-                        </button>
-
-                        {/* Copy ID */}
-                        <button
-                          onClick={() => copyToClipboard(u.public_id, "معرف المستخدم")}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-                          title="نسخ المعرف (User Public ID)"
-                        >
-                          <CopyIcon className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="text-[13px] text-zinc-600">{u.profile_completed ? "مكتمل" : <span className="text-zinc-400">غير مكتمل</span>}</td>
+                      <td>
+                        <Badge tone={st.tone} dot>
+                          {st.label}
+                        </Badge>
+                      </td>
+                      <td>
+                        <div className="flex items-center justify-end gap-0.5">
+                          <IconButton label="عرض الملف" onClick={() => openDetails(u)}>
+                            <EyeIcon />
+                          </IconButton>
+                          <IconButton label="حدود الاستخدام" onClick={() => openLimits(u)}>
+                            <FeaturesIcon />
+                          </IconButton>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
+        <Pagination
+          page={page}
+          lastPage={lastPage}
+          total={total}
+          hasPrev={page > 1}
+          hasNext={page < lastPage}
+          onPrev={() => setPage((p) => p - 1)}
+          onNext={() => setPage((p) => p + 1)}
+        />
+      </Card>
 
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600 font-medium">
-            <span>صفحة {page} من {totalPages} (15 عنصر/صفحة)</span>
-            <div className="flex items-center gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
-                className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-slate-800 disabled:opacity-40 cursor-pointer"
-              >
-                السابق
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-slate-800 disabled:opacity-40 cursor-pointer"
-              >
-                التالي
-              </button>
+      {/* User details */}
+      <Modal
+        open={!!detailUser}
+        onClose={() => setDetailUser(null)}
+        title="ملف المستخدم"
+        footer={
+          detailUser && (
+            <Button icon={<FeaturesIcon />} onClick={() => openLimits(detailUser)}>
+              حدود الاستخدام
+            </Button>
+          )
+        }
+      >
+        {detailUser && (
+          <>
+            <div className="mb-4 flex items-center gap-3">
+              <Avatar name={detailUser.name} seed={detailUser.public_id} size="lg" />
+              <div className="min-w-0">
+                <div className="truncate text-base font-semibold text-zinc-900">{detailUser.name || "بدون اسم"}</div>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  <Badge tone={userStatus(detailUser.status).tone} dot>
+                    {userStatus(detailUser.status).label}
+                  </Badge>
+                  {(detailUser.roles || []).map((r) => (
+                    <Badge key={r} tone={role(r).tone}>
+                      {role(r).label}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-
-      {/* 1. Show User Modal (GET /users/{user_public_id}) */}
-      {showModalOpen && detailUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-lg bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-2xl relative max-h-[88vh] flex flex-col">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <UsersIcon className="w-5 h-5 text-[#FD8504]" />
-                <span>ملف المستخدم (Show User Details)</span>
-              </h3>
-              <button onClick={() => setShowModalOpen(false)} className="p-1 rounded-lg text-slate-400 hover:text-slate-700">
-                <XIcon className="w-5 h-5" />
-              </button>
-            </div>
-
             {detailLoading ? (
-              <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
-                <span className="w-6 h-6 border-2 border-[#FD8504] border-t-transparent rounded-full animate-spin" />
-                <span className="text-xs font-semibold">جاري جلب تفاصيل الحساب...</span>
+              <div className="space-y-3">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-2/3" />
               </div>
             ) : (
-              <div className="flex-1 overflow-y-auto space-y-4">
-                {/* Header card with avatar */}
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-[#FD8504] text-white font-black text-xl flex items-center justify-center shadow-xs shrink-0">
-                    {detailUser.name ? detailUser.name.charAt(0) : "U"}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="text-base font-extrabold text-slate-900 truncate">
-                      {detailUser.name || "مستخدم Vista Hub"}
-                    </h4>
-                    <p className="text-xs text-slate-600 font-mono mt-0.5">{detailUser.phone}</p>
-                    <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {detailUser.status === "active" ? "حساب نشط (Active)" : "حساب معلق"}
-                      </span>
-                      {detailUser.profile_completed && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                          الملف مكتمل
-                        </span>
+              <DetailList>
+                <DetailRow label="الهاتف">
+                  <span className="ltr tabular-nums">{detailUser.phone}</span>
+                  <span className="ms-2 text-xs font-normal text-zinc-500">{detailUser.phone_verified_at ? "موثق" : "غير موثق"}</span>
+                </DetailRow>
+                <DetailRow label="البريد الإلكتروني">
+                  {detailUser.email ? <span className="ltr">{detailUser.email}</span> : <span className="text-zinc-400">—</span>}
+                </DetailRow>
+                <DetailRow label="اللغة">{(detailUser.preferred_locale || "ar").toUpperCase()}</DetailRow>
+                <DetailRow label="الملف الشخصي">{detailUser.profile_completed ? "مكتمل" : "غير مكتمل"}</DetailRow>
+                <DetailRow label="آخر دخول">{detailUser.last_login_at ? formatDateTime(detailUser.last_login_at) : "—"}</DetailRow>
+                {detailUser.tour_guide && (
+                  <DetailRow label="حالة المرشد">{String(detailUser.tour_guide.status ?? "—")}</DetailRow>
+                )}
+                <DetailRow label="المعرف">
+                  <IdText value={detailUser.public_id} full />
+                </DetailRow>
+              </DetailList>
+            )}
+          </>
+        )}
+      </Modal>
+
+      {/* Feature limits */}
+      <Modal
+        open={!!limitsUser}
+        onClose={() => setLimitsUser(null)}
+        size="lg"
+        title="حدود الاستخدام"
+        description={limitsUser ? `${limitsUser.name || limitsUser.phone} · الاستهلاك محسوب لليوم الحالي (UTC)` : undefined}
+      >
+        {limitsLoading ? (
+          <div className="space-y-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="flex items-center justify-between">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-7 w-60" />
+              </div>
+            ))}
+          </div>
+        ) : limits.length === 0 ? (
+          <p className="py-6 text-center text-sm text-zinc-500">لا توجد خدمات مسجلة.</p>
+        ) : (
+          <ul className="-mx-1 divide-y divide-zinc-100">
+            {limits.map((fl) => {
+              const u = usage.find((x) => x.key === fl.key);
+              const mode = (["inherit", "unlimited", "custom"].includes(fl.mode) ? fl.mode : "inherit") as LimitMode;
+              const busy = updatingKey === fl.key;
+              return (
+                <li key={fl.key} className="flex flex-col gap-3 px-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="ltr font-mono text-[13px] font-medium text-zinc-900">{fl.key}</span>
+                      {mode === "custom" && fl.daily_limit !== null && (
+                        <Badge tone={limitMode(mode).tone}>{fl.daily_limit} / يوم</Badge>
                       )}
                     </div>
-                  </div>
-                </div>
-
-                {/* Details Grid */}
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <span className="text-[11px] font-bold text-slate-500 block">رقم الهاتف (E.164):</span>
-                    <span className="font-mono font-bold text-slate-900 dir-ltr text-right block">
-                      {detailUser.phone}
-                    </span>
-                    <span className="text-[10px] text-emerald-600 font-semibold block">
-                      {detailUser.phone_verified_at ? "تم التحقق عبر SMS" : "غير موثق"}
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <span className="text-[11px] font-bold text-slate-500 block">البريد الإلكتروني:</span>
-                    <span className="font-bold text-slate-900 truncate block">
-                      {detailUser.email || "غير مسجل"}
-                    </span>
-                    <span className="text-[10px] text-slate-500 block">
-                      {detailUser.email_verified_at ? "موثق" : "لم يتم التوثيق"}
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <span className="text-[11px] font-bold text-slate-500 block">اللغة المفضلة:</span>
-                    <span className="font-semibold text-slate-900 uppercase">
-                      {detailUser.preferred_locale || "ar"}
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <span className="text-[11px] font-bold text-slate-500 block">آخر تسجيل دخول:</span>
-                    <span className="font-medium text-slate-700">
-                      {detailUser.last_login_at
-                        ? new Date(detailUser.last_login_at).toLocaleDateString()
-                        : "غير متاح"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Public ID card with copy */}
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-500 block">المعرف العام (User Public ID):</span>
-                    <span className="font-mono font-bold text-slate-900">{detailUser.public_id}</span>
-                  </div>
-                  <button
-                    onClick={() => copyToClipboard(detailUser.public_id, "معرف المستخدم")}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition cursor-pointer"
-                    title="نسخ المعرف"
-                  >
-                    <CopyIcon className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Tour Guide Section if applicable */}
-                {detailUser.tour_guide && (
-                  <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-1.5">
-                    <span className="font-bold text-amber-800 block">بيانات المرشد السياحي (Tour Guide):</span>
-                    <div className="text-[11px] text-slate-700">
-                      حالة الاعتماد: <span className="font-bold">{detailUser.tour_guide.status}</span>
-                      {detailUser.tour_guide.license_number && ` • رخصة: ${detailUser.tour_guide.license_number}`}
+                    <div className="mt-0.5 text-xs text-zinc-500">
+                      {u
+                        ? `استُخدم ${formatNumber(u.current_day_usage)} اليوم${
+                            u.remaining_quota !== null && u.remaining_quota !== undefined ? ` · متبقي ${formatNumber(u.remaining_quota)}` : ""
+                          }`
+                        : "لا يوجد استهلاك اليوم"}
                     </div>
                   </div>
-                )}
-
-                {/* Action button to open quotas */}
-                <div className="pt-2 flex items-center justify-end gap-2">
-                  <button
-                    onClick={() => {
-                      setShowModalOpen(false);
-                      handleOpenLimits(detailUser);
-                    }}
-                    className="btn-vista-primary px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <FeaturesIcon className="w-3.5 h-3.5" />
-                    <span>تخصيص كوتا الميزات لهذا المستخدم</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 2. User Feature Limits & Quotas Modal */}
-      {limitsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-2xl relative max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between mb-4 pb-4 border-b border-slate-100">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <FeaturesIcon className="w-5 h-5 text-[#FD8504]" />
-                  <span>حصص وكوتا المستخدم: {selectedUser?.name || selectedUser?.phone}</span>
-                </h3>
-                <p className="text-xs text-slate-500 font-mono mt-0.5">
-                  User ID: {selectedUser?.public_id}
-                </p>
-              </div>
-              <button onClick={() => setLimitsModalOpen(false)} className="p-1 rounded-lg text-slate-400 hover:text-slate-700">
-                <XIcon className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-3">
-              {limitsLoading ? (
-                <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
-                  <span className="w-6 h-6 border-2 border-[#FD8504] border-t-transparent rounded-full animate-spin" />
-                  <span className="text-xs font-semibold">جاري تحميل استهلاك الكوتا...</span>
-                </div>
-              ) : (
-                (Array.isArray(featureLimits) ? featureLimits : []).map((fl) => {
-                  const usage = Array.isArray(featureUsage) ? featureUsage.find((u) => u.key === fl.key) : undefined;
-                  const isUpdating = updatingKey === fl.key;
-
-                  return (
-                    <div
-                      key={fl.key}
-                      className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="font-extrabold text-xs text-slate-900">{fl.key}</span>
-                          <span className="text-[10px] text-slate-500 font-medium block">
-                            الوضع الحالي: <span className="text-[#FD8504] font-bold">{fl.mode}</span>
-                            {fl.daily_limit !== null && ` • الحد: ${fl.daily_limit}/يوم`}
-                          </span>
-                        </div>
-
-                        {usage && (
-                          <div className="text-left text-[11px] font-mono text-slate-700 font-medium">
-                            استهلاك اليوم: <span className="font-bold text-slate-900">{usage.current_day_usage}</span>
-                            {usage.remaining_quota !== null && ` (المتبقي: ${usage.remaining_quota})`}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Mode Switcher Buttons */}
-                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200">
-                        <button
-                          disabled={isUpdating}
-                          onClick={() => handleUpdateLimit(fl.key, "inherit")}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                            fl.mode === "inherit"
-                              ? "bg-slate-700 text-white"
-                              : "bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
-                          }`}
-                        >
-                          افتراضي النظام (Inherit)
-                        </button>
-
-                        <button
-                          disabled={isUpdating}
-                          onClick={() => handleUpdateLimit(fl.key, "unlimited")}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                            fl.mode === "unlimited"
-                              ? "bg-emerald-600 text-white"
-                              : "bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
-                          }`}
-                        >
-                          غير محدود (Unlimited)
-                        </button>
-
-                        <button
-                          disabled={isUpdating}
-                          onClick={() => {
-                            const val = prompt("أدخل الحد اليومي الجديد لهذا المستخدم:", String(fl.daily_limit || 10));
-                            if (val && !isNaN(Number(val))) {
-                              handleUpdateLimit(fl.key, "custom", Number(val));
-                            }
-                          }}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                            fl.mode === "custom"
-                              ? "btn-vista-primary"
-                              : "bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
-                          }`}
-                        >
-                          تحديد كوتا خاصة (Custom)
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+                  <div className={busy ? "pointer-events-none opacity-60" : ""}>
+                    <Segmented<LimitMode>
+                      value={mode}
+                      onChange={(m) => changeLimit(fl, m)}
+                      options={[
+                        { value: "inherit", label: "الافتراضي" },
+                        { value: "unlimited", label: "غير محدود" },
+                        { value: "custom", label: "مخصص" },
+                      ]}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Modal>
+    </>
   );
 }

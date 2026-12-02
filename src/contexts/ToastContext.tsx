@@ -1,12 +1,13 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, { createContext, useCallback, useContext, useRef, useState } from "react";
 import { CheckIcon, XIcon, AlertCircleIcon, InfoIcon } from "@/components/icons";
+import { cn } from "@/lib/cn";
 
 export type ToastType = "success" | "error" | "info" | "warning";
 
 interface Toast {
-  id: string;
+  id: number;
   message: string;
   type: ToastType;
 }
@@ -20,21 +21,26 @@ interface ToastContextType {
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
+const styles: Record<ToastType, { icon: React.ReactNode; tone: string }> = {
+  success: { icon: <CheckIcon className="size-3.5" />, tone: "bg-emerald-100 text-emerald-700" },
+  error: { icon: <AlertCircleIcon className="size-3.5" />, tone: "bg-red-100 text-red-700" },
+  warning: { icon: <AlertCircleIcon className="size-3.5" />, tone: "bg-amber-100 text-amber-700" },
+  info: { icon: <InfoIcon className="size-3.5" />, tone: "bg-zinc-100 text-zinc-700" },
+};
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const nextId = useRef(1);
 
-  const removeToast = useCallback((id: string) => {
+  const removeToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   const toast = useCallback(
     (message: string, type: ToastType = "info") => {
-      const id = Math.random().toString(36).substring(2, 9);
-      setToasts((prev) => [...prev, { id, message, type }]);
-
-      setTimeout(() => {
-        removeToast(id);
-      }, 4000);
+      const id = nextId.current++;
+      setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
+      window.setTimeout(() => removeToast(id), type === "error" ? 6000 : 3500);
     },
     [removeToast]
   );
@@ -46,43 +52,26 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast, success, error, info }}>
       {children}
-
-      {/* Toast container floating at top-right */}
-      <div className="fixed top-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed bottom-4 left-4 right-4 z-[60] flex flex-col items-center gap-2 sm:right-auto sm:items-start"
+      >
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border backdrop-blur-md transition-all duration-300 animate-in slide-in-from-top-2 ${
-              t.type === "success"
-                ? "bg-emerald-950/90 text-emerald-100 border-emerald-700/50 shadow-emerald-900/30"
-                : t.type === "error"
-                ? "bg-rose-950/90 text-rose-100 border-rose-700/50 shadow-rose-900/30"
-                : "bg-slate-900/90 text-slate-100 border-slate-700/50 shadow-slate-950/50"
-            }`}
+            role={t.type === "error" ? "alert" : "status"}
+            className="pointer-events-auto flex w-full max-w-sm animate-toast-in items-start gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-3 shadow-lg shadow-zinc-950/10"
           >
-            <div className="shrink-0">
-              {t.type === "success" && (
-                <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                  <CheckIcon className="w-3.5 h-3.5" />
-                </div>
-              )}
-              {t.type === "error" && (
-                <div className="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center">
-                  <AlertCircleIcon className="w-3.5 h-3.5" />
-                </div>
-              )}
-              {t.type === "info" && (
-                <div className="w-5 h-5 rounded-full bg-orange-500/20 text-orange-400 flex items-center justify-center">
-                  <InfoIcon className="w-3.5 h-3.5" />
-                </div>
-              )}
-            </div>
-            <p className="text-xs font-medium leading-relaxed flex-1">{t.message}</p>
+            <span className={cn("mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full", styles[t.type].tone)}>
+              {styles[t.type].icon}
+            </span>
+            <p className="flex-1 break-words text-sm leading-relaxed text-zinc-800">{t.message}</p>
             <button
               onClick={() => removeToast(t.id)}
-              className="text-slate-400 hover:text-white transition-colors p-1"
+              aria-label="إغلاق"
+              className="-me-1 cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:text-zinc-700"
             >
-              <XIcon className="w-3.5 h-3.5" />
+              <XIcon className="size-3.5" />
             </button>
           </div>
         ))}

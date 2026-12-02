@@ -34,8 +34,8 @@ export function VistaLogo({
         />
       </div>
       {showTagline && (
-        <span className="text-[10px] font-semibold text-gray-500 tracking-wide mt-1">
-          رحلتك الذكية في الصين • Smart Travel
+        <span className="mt-1 text-xs text-zinc-500">
+          رحلتك الذكية في الصين
         </span>
       )}
     </div>

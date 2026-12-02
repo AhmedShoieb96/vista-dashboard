@@ -17,7 +17,7 @@ function rewriteSetCookieForClient(cookie: string, clientIsHttps: boolean): stri
 
 // In-memory cookie store for server-to-server Sanctum session persistence
 // This acts as a reliable fallback when browsers restrict cross-domain cookies
-let serverCookieJar: Record<string, string> = {};
+const serverCookieJar: Record<string, string> = {};
 
 function getCookieString(): string {
   return Object.entries(serverCookieJar)

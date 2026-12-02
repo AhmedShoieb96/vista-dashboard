@@ -1,467 +1,346 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { Trip } from "@/types";
-import {
-  TripsIcon,
-  PlusIcon,
-  SearchIcon,
-  EditIcon,
-  TrashIcon,
-  MapPinIcon,
-  CalendarIcon,
-  RefreshIcon,
-  GroupsIcon,
-  XIcon,
-} from "@/components/icons";
+import { TripsIcon, PlusIcon, SearchIcon, EditIcon, TrashIcon, GroupsIcon } from "@/components/icons";
 import { useToast } from "@/contexts/ToastContext";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  IconButton,
+  Input,
+  Modal,
+  PageHeader,
+  Segmented,
+  Select,
+  TableSkeleton,
+  Textarea,
+  Toolbar,
+} from "@/components/ui";
+import { TRIP_STATUS, tripStatus } from "@/lib/labels";
+import { formatDate } from "@/lib/format";
+
+type StatusFilter = "all" | "upcoming" | "active" | "completed" | "cancelled";
+
+const emptyForm = {
+  title: "",
+  description: "",
+  country: "China",
+  startDate: "",
+  endDate: "",
+  status: "upcoming",
+  timezone: "Asia/Shanghai",
+  cities: "",
+};
 
 export default function TripsPage() {
   const { success, error: toastError } = useToast();
+  const { confirm } = useConfirm();
   const [trips, setTrips] = useState<Trip[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
-  // Create / Edit Modal State
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
+  const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
 
-  // Form Fields
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [country, setCountry] = useState("China");
-  const [startDate, setStartDate] = useState("2026-11-01");
-  const [endDate, setEndDate] = useState("2026-11-10");
-  const [status, setStatus] = useState("upcoming");
-  const [timezone, setTimezone] = useState("Asia/Shanghai");
-  const [citiesInput, setCitiesInput] = useState("Shanghai, Guangzhou, Shenzhen");
+  const set = (k: keyof typeof emptyForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const loadTrips = async () => {
+  const loadTrips = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api.getTrips();
-      setTrips(data || []);
+      setTrips((await api.getTrips()) || []);
     } catch {
       toastError("تعذر تحميل الرحلات");
     } finally {
       setLoading(false);
     }
-  };
+  }, [toastError]);
 
   useEffect(() => {
-    loadTrips();
-  }, []);
+    const t = window.setTimeout(loadTrips, 0);
+    return () => window.clearTimeout(t);
+  }, [loadTrips]);
 
-  const openCreateModal = () => {
+  const openCreate = () => {
     setEditingTrip(null);
-    setTitle("جولة الصين التجارية 2026");
-    setDescription("زيارة كبرى المعارض والأسواق في شانغهاي وقوانغتشو وشنتشن.");
-    setCountry("China");
-    setStartDate("2026-11-01");
-    setEndDate("2026-11-10");
-    setStatus("upcoming");
-    setTimezone("Asia/Shanghai");
-    setCitiesInput("Shanghai, Guangzhou, Shenzhen");
+    setForm(emptyForm);
     setModalOpen(true);
   };
 
-  const openEditModal = (t: Trip) => {
+  const openEdit = (t: Trip) => {
     setEditingTrip(t);
-    setTitle(t.title);
-    setDescription(t.description || "");
-    setCountry(t.country || "China");
-    setStartDate(t.start_date);
-    setEndDate(t.end_date);
-    setStatus(t.status);
-    setTimezone(t.timezone || "Asia/Shanghai");
-    setCitiesInput(t.cities?.map((c) => c.name).join(", ") || "");
+    setForm({
+      title: t.title,
+      description: t.description || "",
+      country: t.country || "China",
+      startDate: t.start_date?.slice(0, 10) || "",
+      endDate: t.end_date?.slice(0, 10) || "",
+      status: t.status,
+      timezone: t.timezone || "Asia/Shanghai",
+      cities: t.cities?.map((c) => c.name).join(", ") || "",
+    });
     setModalOpen(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !startDate || !endDate) {
-      toastError("يرجى ملء الحقول الإلزامية");
+    if (!form.title.trim() || !form.startDate || !form.endDate) {
+      toastError("أكمل الحقول المطلوبة.");
       return;
     }
-
-    setSubmitting(true);
-    const citiesArray = citiesInput
-      .split(",")
+    if (form.endDate < form.startDate) {
+      toastError("تاريخ الانتهاء يجب أن يكون بعد تاريخ البدء.");
+      return;
+    }
+    const cities = form.cities
+      .split(/[,،]/)
       .map((c) => c.trim())
       .filter(Boolean)
       .map((name) => ({ name }));
 
+    setSubmitting(true);
     if (editingTrip) {
       const res = await api.updateTrip(editingTrip.public_id, {
-        title,
-        description,
-        cities: citiesArray,
-        start_date: startDate,
-        end_date: endDate,
+        title: form.title.trim(),
+        description: form.description.trim(),
+        cities,
+        start_date: form.startDate,
+        end_date: form.endDate,
       });
-
-      if (res.error) {
-        toastError(res.error);
-      } else {
-        success("تم تعديل الرحلة بنجاح!");
-        setModalOpen(false);
-        loadTrips();
+      let err = res.error;
+      if (!err && form.status !== editingTrip.status) {
+        err = (await api.updateTripStatus(editingTrip.public_id, form.status)).error;
       }
+      setSubmitting(false);
+      if (err) return toastError(err);
+      success("تم حفظ التعديلات");
     } else {
       const res = await api.createTrip({
-        title,
-        description,
-        country,
-        start_date: startDate,
-        end_date: endDate,
-        status,
-        timezone,
-        cities: citiesArray,
+        title: form.title.trim(),
+        description: form.description.trim(),
+        country: form.country.trim(),
+        start_date: form.startDate,
+        end_date: form.endDate,
+        status: form.status,
+        timezone: form.timezone.trim(),
+        cities,
       });
-
-      if (res.error) {
-        toastError(res.error);
-      } else {
-        success("تم إنشاء الرحلة السياحية بنجاح!");
-        setModalOpen(false);
-        loadTrips();
-      }
+      setSubmitting(false);
+      if (res.error) return toastError(res.error);
+      success("تم إنشاء الرحلة");
     }
-    setSubmitting(false);
+    setModalOpen(false);
+    loadTrips();
   };
 
-  const handleDelete = async (id: string, tripTitle: string) => {
-    if (!confirm(`هل أنت متأكد من رغبتك في حذف رحلة "${tripTitle}"؟`)) return;
-
-    const res = await api.deleteTrip(id);
-    if (res.error) {
-      toastError(res.error);
-    } else {
-      success("تم حذف الرحلة بنجاح");
-      loadTrips();
-    }
+  const handleDelete = async (trip: Trip) => {
+    const ok = await confirm({
+      title: "حذف الرحلة؟",
+      description: `سيتم حذف "${trip.title}" نهائياً. لا يمكن التراجع عن هذا الإجراء.`,
+      confirmLabel: "حذف",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const res = await api.deleteTrip(trip.public_id);
+    if (res.error) return toastError(res.error);
+    success("تم حذف الرحلة");
+    setTrips((list) => list.filter((t) => t.public_id !== trip.public_id));
   };
 
-  const handleStatusChange = async (trip: Trip, newStatus: string) => {
-    const res = await api.updateTripStatus(trip.public_id, newStatus);
-    if (res.error) {
-      toastError(res.error);
-    } else {
-      success(`تم تغيير حالة الرحلة إلى ${newStatus}`);
-      loadTrips();
-    }
-  };
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: trips.length };
+    trips.forEach((t) => (c[t.status] = (c[t.status] || 0) + 1));
+    return c;
+  }, [trips]);
 
-  const filteredTrips = trips.filter((t) => {
-    const matchesSearch =
-      t.title.toLowerCase().includes(search.toLowerCase()) ||
-      t.country.toLowerCase().includes(search.toLowerCase()) ||
-      t.cities?.some((c) => c.name.toLowerCase().includes(search.toLowerCase()));
-
-    const matchesStatus = statusFilter === "all" || t.status === statusFilter;
-    return matchesSearch && matchesStatus;
+  const filtered = trips.filter((t) => {
+    const q = search.trim().toLowerCase();
+    const matches =
+      !q ||
+      t.title.toLowerCase().includes(q) ||
+      t.country?.toLowerCase().includes(q) ||
+      t.cities?.some((c) => c.name.toLowerCase().includes(q));
+    return matches && (statusFilter === "all" || t.status === statusFilter);
   });
 
   return (
-    <div className="space-y-6">
-      {/* Top Page Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl lg:text-2xl font-black text-slate-900 flex items-center gap-2">
-            <TripsIcon className="w-6 h-6 text-[#FD8504]" />
-            <span>إدارة الرحلات السياحية (Trips)</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-1 font-medium">
-            إنشاء الرحلات والجولات المنظمة في الصين وتحديد المجموعات والمدن المستهدفة.
-          </p>
-        </div>
+    <>
+      <PageHeader
+        title="الرحلات"
+        description="الرحلات المنظمة ومدنها ومواعيدها."
+        actions={
+          <Button variant="primary" icon={<PlusIcon />} onClick={openCreate}>
+            رحلة جديدة
+          </Button>
+        }
+      />
 
-        <button
-          onClick={openCreateModal}
-          className="btn-vista-primary px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 shadow-sm cursor-pointer"
-        >
-          <PlusIcon className="w-4 h-4" />
-          <span>إضافة رحلة جديدة</span>
-        </button>
-      </div>
-
-      {/* Filters Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xs">
-        <div className="relative w-full md:w-80">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث باسم الرحلة، الدولة، أو المدينة..."
-            className="w-full pl-4 pr-10 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs font-medium focus:outline-none focus:border-[#FD8504] focus:bg-white placeholder-slate-400"
-          />
-          <SearchIcon className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
-        </div>
-
-        <div className="flex items-center gap-2 w-full md:w-auto">
-          <span className="text-xs font-bold text-slate-600 shrink-0">الحالة:</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold focus:outline-none focus:border-[#FD8504] focus:bg-white"
-          >
-            <option value="all">كل الحالات (All)</option>
-            <option value="upcoming">قادمة (Upcoming)</option>
-            <option value="active">جارية (Active)</option>
-            <option value="completed">مكتملة (Completed)</option>
-            <option value="cancelled">ملغاة (Cancelled)</option>
-          </select>
-
-          <button
-            onClick={loadTrips}
-            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-600 transition"
-            title="تحديث"
-          >
-            <RefreshIcon className={`w-4 h-4 ${loading ? "animate-spin text-[#FD8504]" : ""}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Trips Cards / List */}
-      {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-500">
-          <span className="w-8 h-8 border-2 border-[#FD8504] border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-semibold">جاري تحميل الرحلات من الخادم...</span>
-        </div>
-      ) : filteredTrips.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-4 shadow-xs">
-          <div className="w-14 h-14 rounded-2xl bg-orange-50 text-[#FD8504] mx-auto flex items-center justify-center">
-            <TripsIcon className="w-8 h-8" />
+      <Card>
+        <Toolbar>
+          <div className="relative w-full sm:max-w-xs">
+            <SearchIcon className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="ابحث بالاسم أو المدينة"
+              className="ps-9"
+            />
           </div>
-          <h3 className="text-base font-bold text-slate-800">لا توجد رحلات مسجلة حتى الآن</h3>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
-            قاعدة بيانات Staging طازجة، يمكنك إضافة رحلة تجريبية الآن بضغطة زر.
-          </p>
-          <button
-            onClick={openCreateModal}
-            className="btn-vista-primary px-4 py-2.5 rounded-xl font-bold text-xs inline-flex items-center gap-2 shadow-sm cursor-pointer"
-          >
-            <PlusIcon className="w-4 h-4" />
-            <span>إنشاء أول رحلة</span>
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredTrips.map((trip) => (
-            <div
-              key={trip.public_id}
-              className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between hover:border-[#FD8504]/50 shadow-xs transition group"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <select
-                    value={trip.status}
-                    onChange={(e) => handleStatusChange(trip, e.target.value)}
-                    className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200 text-[#FD8504] focus:outline-none cursor-pointer"
-                  >
-                    <option value="upcoming">قادمة (Upcoming)</option>
-                    <option value="active">نشطة (Active)</option>
-                    <option value="completed">مكتملة (Completed)</option>
-                    <option value="cancelled">ملغاة (Cancelled)</option>
-                  </select>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => openEditModal(trip)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
-                      title="تعديل"
-                    >
-                      <EditIcon className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(trip.public_id, trip.title)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                      title="حذف"
-                    >
-                      <TrashIcon className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <h3 className="text-base font-extrabold text-slate-900 group-hover:text-[#FD8504] transition">
-                  {trip.title}
-                </h3>
-                <p className="text-xs text-slate-600 mt-2 line-clamp-2 leading-relaxed">
-                  {trip.description || "لا يوجد وصف لهذه الرحلة بعد."}
-                </p>
-
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {trip.cities?.map((city, idx) => (
-                    <span
-                      key={idx}
-                      className="text-[10px] px-2.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-semibold"
-                    >
-                      📍 {city.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
-                <span className="flex items-center gap-1.5">
-                  <CalendarIcon className="w-3.5 h-3.5 text-[#FD8504]" />
-                  <span>{trip.start_date} إلى {trip.end_date}</span>
-                </span>
-                <Link
-                  href={`/groups?trip_id=${trip.public_id}`}
-                  className="inline-flex items-center gap-1 text-[#FD8504] hover:text-[#e57500] font-bold transition"
-                >
-                  <GroupsIcon className="w-3.5 h-3.5" />
-                  <span>المجموعات</span>
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Modal Dialog */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-lg bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-2xl relative">
-            <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <TripsIcon className="w-5 h-5 text-[#FD8504]" />
-                <span>{editingTrip ? "تعديل بيانات الرحلة" : "إنشاء رحلة سياحية جديدة"}</span>
-              </h3>
-              <button
-                onClick={() => setModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
-              >
-                <XIcon className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  عنوان الرحلة / Trip Title *
-                </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="مثال: جولة معارض الصين وشنتشن"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs focus:outline-none focus:border-[#FD8504] focus:bg-white"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  الوصف / Description
-                </label>
-                <textarea
-                  rows={2}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="تفاصيل الرحلة والأنشطة..."
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs focus:outline-none focus:border-[#FD8504] focus:bg-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    تاريخ البدء / Start Date *
-                  </label>
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs focus:outline-none focus:border-[#FD8504] focus:bg-white"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    تاريخ الانتهاء / End Date *
-                  </label>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs focus:outline-none focus:border-[#FD8504] focus:bg-white"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  المدن المستهدفة (مفصولة بفاصلة) / Cities *
-                </label>
-                <input
-                  type="text"
-                  value={citiesInput}
-                  onChange={(e) => setCitiesInput(e.target.value)}
-                  placeholder="Shanghai, Guangzhou, Beijing"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs focus:outline-none focus:border-[#FD8504] focus:bg-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    الحالة / Status
-                  </label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs focus:outline-none focus:border-[#FD8504] focus:bg-white"
-                  >
-                    <option value="upcoming">قادمة (Upcoming)</option>
-                    <option value="active">نشطة (Active)</option>
-                    <option value="completed">مكتملة (Completed)</option>
-                    <option value="cancelled">ملغاة (Cancelled)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    المنطقة الزمنية / Timezone
-                  </label>
-                  <input
-                    type="text"
-                    value={timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs focus:outline-none focus:border-[#FD8504] focus:bg-white"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl font-semibold text-xs bg-slate-100 text-slate-600 hover:bg-slate-200"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="btn-vista-primary px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 cursor-pointer"
-                >
-                  {submitting && (
-                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  )}
-                  <span>{editingTrip ? "حفظ التعديلات" : "إنشاء الرحلة"}</span>
-                </button>
-              </div>
-            </form>
+          <div className="overflow-x-auto">
+            <Segmented<StatusFilter>
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                { value: "all", label: "الكل", count: counts.all },
+                ...(Object.keys(TRIP_STATUS) as StatusFilter[]).map((k) => ({
+                  value: k,
+                  label: TRIP_STATUS[k].label,
+                  count: counts[k] || 0,
+                })),
+              ]}
+            />
           </div>
-        </div>
-      )}
-    </div>
+        </Toolbar>
+
+        {loading ? (
+          <TableSkeleton rows={5} cols={4} />
+        ) : filtered.length === 0 ? (
+          trips.length === 0 ? (
+            <EmptyState
+              icon={<TripsIcon />}
+              title="لا توجد رحلات بعد"
+              description="أنشئ أول رحلة لتتمكن من إضافة المجموعات وجداول الأنشطة."
+              action={
+                <Button variant="primary" size="sm" icon={<PlusIcon />} onClick={openCreate}>
+                  رحلة جديدة
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState icon={<SearchIcon />} title="لا توجد نتائج" description="جرّب كلمة بحث أو حالة مختلفة." />
+          )
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="data-table min-w-[640px]">
+              <thead>
+                <tr>
+                  <th>الرحلة</th>
+                  <th>المدة</th>
+                  <th>الحالة</th>
+                  <th className="w-px" />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((trip) => {
+                  const st = tripStatus(trip.status);
+                  return (
+                    <tr key={trip.public_id}>
+                      <td className="max-w-sm">
+                        <div className="truncate font-medium text-zinc-900">{trip.title}</div>
+                        <div className="mt-0.5 truncate text-[13px] text-zinc-500">
+                          {trip.cities?.length ? trip.cities.map((c) => c.name).join("، ") : trip.country}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap text-[13px] text-zinc-600 tabular-nums">
+                        {formatDate(trip.start_date)} – {formatDate(trip.end_date)}
+                      </td>
+                      <td>
+                        <Badge tone={st.tone} dot>
+                          {st.label}
+                        </Badge>
+                      </td>
+                      <td>
+                        <div className="flex items-center justify-end gap-0.5">
+                          <Link
+                            href={`/groups?trip_id=${trip.public_id}`}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
+                          >
+                            <GroupsIcon className="size-4" />
+                            المجموعات
+                          </Link>
+                          <IconButton label="تعديل" onClick={() => openEdit(trip)}>
+                            <EditIcon />
+                          </IconButton>
+                          <IconButton label="حذف" tone="danger" onClick={() => handleDelete(trip)}>
+                            <TrashIcon />
+                          </IconButton>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingTrip ? "تعديل الرحلة" : "رحلة جديدة"}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setModalOpen(false)}>
+              إلغاء
+            </Button>
+            <Button variant="primary" type="submit" form="trip-form" loading={submitting}>
+              {editingTrip ? "حفظ" : "إنشاء"}
+            </Button>
+          </>
+        }
+      >
+        <form id="trip-form" onSubmit={handleSubmit} className="space-y-4">
+          <Field label="اسم الرحلة" required>
+            <Input value={form.title} onChange={set("title")} placeholder="مثال: جولة معارض قوانغتشو" required />
+          </Field>
+          <Field label="الوصف">
+            <Textarea rows={2} value={form.description} onChange={set("description")} />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="تاريخ البدء" required>
+              <Input type="date" value={form.startDate} onChange={set("startDate")} required />
+            </Field>
+            <Field label="تاريخ الانتهاء" required>
+              <Input type="date" value={form.endDate} min={form.startDate} onChange={set("endDate")} required />
+            </Field>
+          </div>
+          <Field label="المدن" hint="افصل بين المدن بفاصلة.">
+            <Input dir="ltr" value={form.cities} onChange={set("cities")} placeholder="Shanghai, Guangzhou" />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="الحالة">
+              <Select value={form.status} onChange={set("status")}>
+                {Object.entries(TRIP_STATUS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {!editingTrip && (
+              <Field label="المنطقة الزمنية">
+                <Input dir="ltr" value={form.timezone} onChange={set("timezone")} />
+              </Field>
+            )}
+          </div>
+          {!editingTrip && (
+            <Field label="الدولة">
+              <Input dir="ltr" value={form.country} onChange={set("country")} />
+            </Field>
+          )}
+        </form>
+      </Modal>
+    </>
   );
 }

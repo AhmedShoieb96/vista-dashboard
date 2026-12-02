@@ -1,5 +1,7 @@
 import { ModerationReport, Reel } from "@/types";
 
+export { formatDateTime } from "@/lib/format";
+
 export function isReelHidden(r: Reel): boolean {
   if (typeof r.is_hidden === "boolean") return r.is_hidden;
   if (typeof r.hidden === "boolean") return r.hidden;
@@ -9,10 +11,4 @@ export function isReelHidden(r: Reel): boolean {
 
 export function reportId(r: ModerationReport): string {
   return r.report_id || r.public_id || r.id || "";
-}
-
-export function formatDateTime(v?: string | null): string {
-  if (!v) return "—";
-  const d = new Date(v);
-  return isNaN(d.getTime()) ? v : d.toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" });
 }
