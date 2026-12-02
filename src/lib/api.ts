@@ -229,10 +229,10 @@ class ApiClient {
     return { data: res.data?.data };
   }
 
-  async deleteGroup(groupId: string): Promise<{ error?: string }> {
+  async deleteGroup(groupId: string): Promise<{ error?: string; status: number }> {
     const res = await this.request(`/api/admin/v1/groups/${groupId}`, { method: "DELETE" });
-    if (res.error) return { error: res.error };
-    return {};
+    if (res.error) return { error: res.error, status: res.status };
+    return { status: res.status };
   }
 
   async getGroupMembers(groupId: string): Promise<GroupMember[]> {

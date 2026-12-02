@@ -190,7 +190,11 @@ export default function GroupsPage() {
   const handleDeleteGroup = async (groupId: string, name: string) => {
     if (!confirm(`هل أنت متأكد من حذف مجموعة "${name}"؟`)) return;
     const res = await api.deleteGroup(groupId);
-    if (res.error) {
+    if (res.status === 404) {
+      // Backend could not resolve this group for deletion (already deleted or not bound by public_id).
+      toastError(`تعذر حذف المجموعة: السيرفر لم يجد المجموعة (404). ID: ${groupId}`);
+      loadGroups(selectedTripId);
+    } else if (res.error) {
       toastError(res.error);
     } else {
       success("تم حذف المجموعة بنجاح");
